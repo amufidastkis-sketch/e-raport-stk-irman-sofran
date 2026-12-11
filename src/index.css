@@ -1,0 +1,177 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.font-arabic {
+  font-family: 'Amiri', serif;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 0;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.raport-layout,
+.identity-layout,
+.raport-preview-column {
+  min-width: 0;
+}
+
+.raport-preview-column {
+  max-width: 100%;
+}
+
+.parent-signature-line {
+  overflow: hidden;
+  white-space: nowrap;
+  letter-spacing: 0.18em;
+}
+
+.no-print input:not([type="checkbox"]):not([type="file"]),
+.no-print select {
+  min-height: 2.5rem;
+}
+
+#raport-paper {
+  width: 210mm;
+  min-height: 297mm;
+  background-color: #ffffff;
+  color: #0f172a;
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+#identity-paper {
+  width: 210mm;
+  min-height: 297mm;
+  background-color: #ffffff;
+  color: #0f172a;
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+#raport-paper * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+#identity-paper * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+.print-documents {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.signature-canvas {
+  touch-action: none;
+}
+
+.signature-image {
+  max-width: 42mm;
+  object-fit: contain;
+}
+
+@media (max-width: 1023px) {
+  .raport-preview-column .print-only-wrapper {
+    justify-content: flex-start;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .raport-layout {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  .identity-layout {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  .raport-preview-column {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-only-wrapper {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  #raport-paper {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    box-shadow: none !important;
+    border: 1.5px solid #1e293b !important;
+    margin: 0 auto !important;
+    padding: 7mm !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  #identity-paper {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    box-shadow: none !important;
+    border: 1.5px solid #1e293b !important;
+    margin: 0 auto !important;
+    padding: 7mm !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  #print-documents.with-identity #identity-paper {
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .print-documents {
+    display: block !important;
+    width: 100% !important;
+  }
+}

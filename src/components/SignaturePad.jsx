@@ -1,0 +1,123 @@
+import { useEffect, useRef } from "react";
+
+export default function SignaturePad({ value, onChange, label }) {
+  const canvasRef = useRef(null);
+  const drawingRef = useRef(false);
+  const lastPointRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (!value) return;
+
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    };
+    image.onerror = () => console.error(`Gagal menampilkan tanda tangan ${label}.`);
+    image.src = value;
+  }, [value, label]);
+
+  const getPoint = (event) => {
+    const canvas = canvasRef.current;
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - bounds.left) / bounds.width) * canvas.width,
+      y: ((event.clientY - bounds.top) / bounds.height) * canvas.height,
+    };
+  };
+
+  const startDrawing = (event) => {
+    const canvas = canvasRef.current;
+    const context = canvas.getContext("2d");
+    drawingRef.current = true;
+    lastPointRef.current = getPoint(event);
+    canvas.setPointerCapture(event.pointerId);
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.strokeStyle = "#172554";
+  };
+
+  const draw = (event) => {
+    if (!drawingRef.current) return;
+    const context = canvasRef.current.getContext("2d");
+    const point = getPoint(event);
+    context.beginPath();
+    context.moveTo(lastPointRef.current.x, lastPointRef.current.y);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+    lastPointRef.current = point;
+  };
+
+  const finishDrawing = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    lastPointRef.current = null;
+    onChange(canvasRef.current.toDataURL("image/png"));
+  };
+
+  const uploadSignature = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      console.error(`Format tanda tangan ${label} tidak didukung.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => onChange(String(reader.result || ""));
+    reader.onerror = () => console.error(`Gagal membaca tanda tangan ${label}.`);
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+      <div className="font-semibold text-slate-700">TTD Digital — {label}</div>
+      <canvas
+        ref={canvasRef}
+        width={640}
+        height={150}
+        aria-label={`Area tanda tangan ${label}`}
+        className="signature-canvas block w-full h-24 rounded border border-dashed border-slate-300 bg-white"
+        onPointerDown={startDrawing}
+        onPointerMove={draw}
+        onPointerUp={finishDrawing}
+        onPointerCancel={finishDrawing}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="rounded-md bg-white border border-slate-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-100"
+        >
+          Unggah PNG/JPG
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          onChange={uploadSignature}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          disabled={!value}
+          className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+        >
+          Hapus TTD
+        </button>
+        <span className="self-center text-[10px] text-slate-500">Gambar langsung dengan mouse atau layar sentuh.</span>
+      </div>
+    </div>
+  );
+}
