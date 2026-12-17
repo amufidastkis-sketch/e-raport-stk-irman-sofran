@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import cropSignature from "../utils/cropSignature";
 
 export default function SignaturePad({ value, onChange, label }) {
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef(null);
   const fileInputRef = useRef(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -61,22 +64,29 @@ export default function SignaturePad({ value, onChange, label }) {
     if (!drawingRef.current) return;
     drawingRef.current = false;
     lastPointRef.current = null;
+    setUploadError("");
     onChange(canvasRef.current.toDataURL("image/png"));
   };
 
-  const uploadSignature = (event) => {
+  const uploadSignature = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     if (!["image/png", "image/jpeg"].includes(file.type)) {
-      console.error(`Format tanda tangan ${label} tidak didukung.`);
+      setUploadError(`Format tanda tangan ${label} tidak didukung. Pilih file PNG atau JPG.`);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => onChange(String(reader.result || ""));
-    reader.onerror = () => console.error(`Gagal membaca tanda tangan ${label}.`);
-    reader.readAsDataURL(file);
+    setIsProcessing(true);
+    setUploadError("");
+    try {
+      onChange(await cropSignature(file));
+    } catch (error) {
+      console.error(`Gagal memproses tanda tangan ${label}:`, error);
+      setUploadError(error.message || `Tanda tangan ${label} gagal diproses. Silakan coba file lain.`);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -97,9 +107,10 @@ export default function SignaturePad({ value, onChange, label }) {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="rounded-md bg-white border border-slate-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-100"
+          disabled={isProcessing}
+          className="rounded-md bg-white border border-slate-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
         >
-          Unggah PNG/JPG
+          {isProcessing ? "Memproses tanda tangan..." : "Unggah PNG/JPG"}
         </button>
         <input
           ref={fileInputRef}
@@ -108,10 +119,18 @@ export default function SignaturePad({ value, onChange, label }) {
           onChange={uploadSignature}
           className="hidden"
         />
+        {uploadError && (
+          <p role="alert" className="basis-full text-[11px] text-rose-700">
+            {uploadError}
+          </p>
+        )}
         <button
           type="button"
-          onClick={() => onChange("")}
-          disabled={!value}
+          onClick={() => {
+            setUploadError("");
+            onChange("");
+          }}
+          disabled={!value || isProcessing}
           className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
         >
           Hapus TTD

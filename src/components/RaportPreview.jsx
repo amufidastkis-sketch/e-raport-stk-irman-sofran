@@ -243,7 +243,7 @@ export default function RaportPreview({
                   <img
                     src={schoolInfo.principalSignature}
                     alt="TTD Kepala Sekolah"
-                    className="signature-image max-h-16 w-auto object-contain mx-auto"
+                    className="signature-image h-[64px] w-auto object-contain mx-auto"
                   />
                 )}
               </div>
@@ -259,7 +259,7 @@ export default function RaportPreview({
                   <img
                     src={schoolInfo.homeroomSignature}
                     alt="TTD Wali Kelas"
-                    className="signature-image max-h-16 w-auto object-contain mx-auto"
+                    className="signature-image h-[64px] w-auto object-contain mx-auto"
                   />
                 )}
               </div>
@@ -276,7 +276,7 @@ export default function RaportPreview({
                   <img
                     src={schoolInfo.coordinatorSignature}
                     alt="TTD Koordinator Tahfidz"
-                    className="signature-image max-h-16 w-auto object-contain mx-auto"
+                    className="signature-image h-[64px] w-auto object-contain mx-auto"
                   />
                 )}
               </div>

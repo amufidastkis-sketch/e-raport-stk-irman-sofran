@@ -79,7 +79,7 @@ export default function IdentityPreview({ student, schoolInfo }) {
                 <img
                   src={schoolInfo.principalSignature}
                   alt="TTD Kepala Sekolah"
-                  className="signature-image max-h-16 w-auto object-contain mx-auto"
+                  className="signature-image h-[64px] w-auto object-contain mx-auto"
                 />
               )}
             </div>

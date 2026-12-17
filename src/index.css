@@ -80,7 +80,10 @@ body {
 }
 
 .signature-image {
+  height: 64px;
+  max-height: 68px;
   max-width: 42mm;
+  width: auto;
   object-fit: contain;
 }
 
