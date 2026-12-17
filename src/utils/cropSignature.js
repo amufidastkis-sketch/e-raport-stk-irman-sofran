@@ -1,12 +1,14 @@
 const DEFAULT_PADDING = 8;
 const ALPHA_THRESHOLD = 8;
 
-function readFileAsDataUrl(file) {
+function readSourceAsDataUrl(source) {
+  if (typeof source === "string") return Promise.resolve(source);
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
     reader.onerror = () => reject(new Error("File tanda tangan gagal dibaca."));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(source);
   });
 }
 
@@ -19,8 +21,9 @@ function loadImage(source) {
   });
 }
 
-export default async function cropSignature(file, padding = DEFAULT_PADDING) {
-  const source = await readFileAsDataUrl(file);
+export default async function cropSignature(input, padding = DEFAULT_PADDING) {
+  const source = await readSourceAsDataUrl(input);
+  if (!source) throw new Error("Gambar tanda tangan tidak ditemukan.");
   const image = await loadImage(source);
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;

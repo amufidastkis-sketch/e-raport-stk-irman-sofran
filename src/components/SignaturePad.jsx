@@ -15,17 +15,51 @@ export default function SignaturePad({ value, onChange, label }) {
 
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, canvas.width, canvas.height);
-    if (!value) return;
+    if (!value) {
+      setIsProcessing(false);
+      return;
+    }
 
-    const image = new Image();
-    image.onload = () => {
-      const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
-      const width = image.width * scale;
-      const height = image.height * scale;
-      context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    let isCurrent = true;
+    const drawValue = (source) => {
+      const image = new Image();
+      image.onload = () => {
+        if (!isCurrent) return;
+        const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
+        const width = image.width * scale;
+        const height = image.height * scale;
+        context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+      };
+      image.onerror = () => {
+        if (!isCurrent) return;
+        console.error(`Gagal menampilkan tanda tangan ${label}.`);
+        setUploadError(`Tanda tangan ${label} tidak dapat ditampilkan.`);
+      };
+      image.src = source;
     };
-    image.onerror = () => console.error(`Gagal menampilkan tanda tangan ${label}.`);
-    image.src = value;
+
+    setIsProcessing(true);
+    setUploadError("");
+    const normalizeValue = async () => {
+      try {
+        const croppedValue = await cropSignature(value);
+        if (!isCurrent) return;
+        if (croppedValue !== value) onChange(croppedValue);
+        drawValue(croppedValue);
+      } catch (error) {
+        if (!isCurrent) return;
+        console.error(`Gagal memproses tanda tangan ${label}:`, error);
+        setUploadError(error.message || `Tanda tangan ${label} gagal diproses.`);
+        drawValue(value);
+      } finally {
+        if (isCurrent) setIsProcessing(false);
+      }
+    };
+    normalizeValue();
+
+    return () => {
+      isCurrent = false;
+    };
   }, [value, label]);
 
   const getPoint = (event) => {
@@ -38,6 +72,7 @@ export default function SignaturePad({ value, onChange, label }) {
   };
 
   const startDrawing = (event) => {
+    if (isProcessing) return;
     const canvas = canvasRef.current;
     const context = canvas.getContext("2d");
     drawingRef.current = true;
@@ -60,12 +95,20 @@ export default function SignaturePad({ value, onChange, label }) {
     lastPointRef.current = point;
   };
 
-  const finishDrawing = () => {
+  const finishDrawing = async () => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
     lastPointRef.current = null;
+    setIsProcessing(true);
     setUploadError("");
-    onChange(canvasRef.current.toDataURL("image/png"));
+    try {
+      onChange(await cropSignature(canvasRef.current.toDataURL("image/png")));
+    } catch (error) {
+      console.error(`Gagal memproses tanda tangan ${label}:`, error);
+      setUploadError(error.message || `Tanda tangan ${label} gagal diproses.`);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const uploadSignature = async (event) => {
