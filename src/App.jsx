@@ -29,7 +29,10 @@ import {
   isGradeTwelve,
   isSemesterTwo,
 } from "./utils/calculations";
+import { normalizePascaPklData } from "./data/pascaPkl";
 import RaportPreview from "./components/RaportPreview";
+import PascaPklEditor from "./components/PascaPklEditor";
+import PascaPklPreview from "./components/PascaPklPreview";
 import RankingPanel from "./components/RankingPanel";
 import SignaturePad from "./components/SignaturePad";
 import IdentityPreview from "./components/IdentityPreview";
@@ -127,7 +130,8 @@ export default function App() {
 
   const [pageView, setPageView] = useState("editor"); // "editor" | "identity" | "ranking"
   const [activeType, setActiveType] = useState("diniyah"); // "umum" | "diniyah" | "tahfidz"
-  const [leftTab, setLeftTab] = useState("grades"); // "grades" | "students" | "items" | "settings"
+  const [leftTab, setLeftTab] = useState("grades");
+  const [reportMode, setReportMode] = useState("regular");
 
   const [students, setStudents] = useState(() =>
     (savedData?.students || INITIAL_STUDENTS).map((student) => ({
@@ -167,6 +171,14 @@ export default function App() {
   const [noteDefaults, setNoteDefaults] = useState(() =>
     buildInitialNoteDefaults(savedData)
   );
+  const [pascaPklByStudent, setPascaPklByStudent] = useState(() => {
+    const savedPascaPklData = savedData?.pascaPklByStudent;
+    return savedPascaPklData &&
+      typeof savedPascaPklData === "object" &&
+      !Array.isArray(savedPascaPklData)
+      ? savedPascaPklData
+      : {};
+  });
 
   // Form tambah siswa baru
   const [newStudent, setNewStudent] = useState({
@@ -237,6 +249,7 @@ export default function App() {
       noteDefaults: nextState.noteDefaults ?? noteDefaults,
       academicYears: nextState.academicYears ?? academicYears,
       useWeightsByType: nextState.useWeightsByType ?? useWeightsByType,
+      pascaPklByStudent: nextState.pascaPklByStudent ?? pascaPklByStudent,
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -258,6 +271,7 @@ export default function App() {
     noteDefaults,
     academicYears,
     useWeightsByType,
+    pascaPklByStudent,
   ]);
 
   const handleManualSave = () => {
@@ -271,6 +285,30 @@ export default function App() {
   const activeStudent = useMemo(() => {
     return students.find((s) => s.id === selectedStudentId) || students[0] || null;
   }, [students, selectedStudentId]);
+  const isPascaPklEligible = isGradeTwelve(activeStudent?.className);
+  const currentPascaPklData = useMemo(
+    () =>
+      normalizePascaPklData(
+        activeStudent,
+        schoolInfo,
+        activeStudent ? pascaPklByStudent[activeStudent.id] : null
+      ),
+    [activeStudent, schoolInfo, pascaPklByStudent]
+  );
+
+  useEffect(() => {
+    if (isPascaPklEligible) return;
+    if (reportMode === "pasca-pkl") setReportMode("regular");
+    if (leftTab === "pasca-pkl") setLeftTab("grades");
+  }, [isPascaPklEligible, leftTab, reportMode]);
+
+  const updatePascaPklData = (nextData) => {
+    if (!activeStudent) return;
+    setPascaPklByStudent((prev) => ({
+      ...prev,
+      [activeStudent.id]: nextData,
+    }));
+  };
 
   const classOptions = useMemo(() => {
     const set = new Set(students.map((s) => (s.className || "").trim()).filter(Boolean));
@@ -711,6 +749,7 @@ export default function App() {
       noteDefaults,
       academicYears,
       useWeightsByType,
+      pascaPklByStudent,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -760,6 +799,13 @@ export default function App() {
           }
           setSchoolInfo((prev) => ({ ...prev, ...importedSchoolInfo }));
         }
+        if (
+          parsed.pascaPklByStudent &&
+          typeof parsed.pascaPklByStudent === "object" &&
+          !Array.isArray(parsed.pascaPklByStudent)
+        ) {
+          setPascaPklByStudent(parsed.pascaPklByStudent);
+        }
         if (Array.isArray(parsed.predicates) && parsed.predicates.length > 0) {
           setPredicates(parsed.predicates);
         }
@@ -804,12 +850,16 @@ export default function App() {
     }
 
     const identityOnly = pageView === "identity";
+    const isPascaPklReport =
+      !identityOnly && reportMode === "pasca-pkl" && isPascaPklEligible;
     const includeIdentity = !identityOnly && schoolInfo.includeIdentityPage;
     const element = document.getElementById(
       identityOnly
         ? "identity-paper"
         : includeIdentity
         ? "print-documents"
+        : isPascaPklReport
+        ? "pasca-pkl-paper"
         : "raport-paper"
     );
     if (!element) {
@@ -823,7 +873,7 @@ export default function App() {
         .trim()
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-|-$/g, "");
-      const safeType = RAPORT_TYPES[activeType].shortLabel
+      const safeType = (isPascaPklReport ? "Pasca PKL" : RAPORT_TYPES[activeType].shortLabel)
         .replace(/&/g, "dan")
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-|-$/g, "");
@@ -837,7 +887,11 @@ export default function App() {
         image: { type: "jpeg", quality: 0.98 },
         pagebreak: {
           mode: ["css", "legacy"],
-          before: includeIdentity ? "#raport-paper" : [],
+          before: includeIdentity
+            ? isPascaPklReport
+              ? "#pasca-pkl-paper"
+              : "#raport-paper"
+            : [],
         },
         html2canvas: {
           scale: 2,
@@ -1331,10 +1385,17 @@ export default function App() {
               </div>
 
               {/* Sub-Tab Panel Kiri */}
-              <div className="grid grid-cols-4 gap-1 border-b border-slate-200 pb-2">
+              <div
+                className={`grid ${
+                  isPascaPklEligible ? "grid-cols-5" : "grid-cols-4"
+                } gap-1 border-b border-slate-200 pb-2`}
+              >
                 <button
                   type="button"
-                  onClick={() => setLeftTab("grades")}
+                  onClick={() => {
+                    setLeftTab("grades");
+                    setReportMode("regular");
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-semibold ${
                     leftTab === "grades"
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
@@ -1345,7 +1406,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLeftTab("students")}
+                  onClick={() => {
+                    setLeftTab("students");
+                    setReportMode("regular");
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-semibold ${
                     leftTab === "students"
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
@@ -1356,7 +1420,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLeftTab("items")}
+                  onClick={() => {
+                    setLeftTab("items");
+                    setReportMode("regular");
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-semibold ${
                     leftTab === "items"
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
@@ -1367,7 +1434,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLeftTab("settings")}
+                  onClick={() => {
+                    setLeftTab("settings");
+                    setReportMode("regular");
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 ${
                     leftTab === "settings"
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
@@ -1377,6 +1447,22 @@ export default function App() {
                   <Settings className="w-3 h-3" />
                   Kop/TTD
                 </button>
+                {isPascaPklEligible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftTab("pasca-pkl");
+                      setReportMode("pasca-pkl");
+                    }}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold ${
+                      leftTab === "pasca-pkl"
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    Pasca PKL
+                  </button>
+                )}
               </div>
 
               {/* TAB 1: INPUT NILAI & CATATAN */}
@@ -2194,13 +2280,56 @@ export default function App() {
                   </label>
                 </div>
               )}
+              {leftTab === "pasca-pkl" && activeStudent && isPascaPklEligible && (
+                <PascaPklEditor
+                  data={currentPascaPklData}
+                  onChange={updatePascaPklData}
+                />
+              )}
             </section>
 
             {/* Kolom Kanan: Live Preview Lembar Raport A4 */}
             <section className="raport-preview-column min-w-0 max-w-full overflow-x-auto pb-6 lg:col-span-7">
-              <div className="no-print flex items-center justify-between mb-2 px-1 text-xs text-slate-500">
-                <span>Live Preview Lembar Raport (Ukuran A4)</span>
-                <span>Hasil Download PDF &amp; Print mengikuti tampilan ini</span>
+              <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+                <span>
+                  {reportMode === "pasca-pkl" && isPascaPklEligible
+                    ? "Live Preview Raport Pasca PKL (Ukuran A4)"
+                    : "Live Preview Lembar Raport (Ukuran A4)"}
+                </span>
+                {isPascaPklEligible && (
+                  <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      aria-pressed={reportMode === "regular"}
+                      onClick={() => {
+                        setReportMode("regular");
+                        if (leftTab === "pasca-pkl") setLeftTab("grades");
+                      }}
+                      className={`rounded-md px-2.5 py-1.5 font-semibold ${
+                        reportMode === "regular"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Raport Reguler
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={reportMode === "pasca-pkl"}
+                      onClick={() => {
+                        setReportMode("pasca-pkl");
+                        setLeftTab("pasca-pkl");
+                      }}
+                      className={`rounded-md px-2.5 py-1.5 font-semibold ${
+                        reportMode === "pasca-pkl"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Pasca PKL
+                    </button>
+                  </div>
+                )}
               </div>
               <div
                 id="print-documents"
@@ -2209,18 +2338,22 @@ export default function App() {
                 {schoolInfo.includeIdentityPage && (
                   <IdentityPreview student={activeStudent} schoolInfo={schoolInfo} />
                 )}
-                <RaportPreview
-                  activeType={activeType}
-                  student={activeStudent}
-                  summary={summary}
-                  schoolInfo={schoolInfo}
-                  noteText={currentNote}
-                  promotionNoteText={currentPromotionNote}
-                  weightNoteText={currentWeightNote}
-                  useWeights={usesWeights}
-                  classRank={activeClassRank}
-                  schoolRank={activeSchoolRank}
-                />
+                {reportMode === "pasca-pkl" && isPascaPklEligible ? (
+                  <PascaPklPreview data={currentPascaPklData} schoolInfo={schoolInfo} />
+                ) : (
+                  <RaportPreview
+                    activeType={activeType}
+                    student={activeStudent}
+                    summary={summary}
+                    schoolInfo={schoolInfo}
+                    noteText={currentNote}
+                    promotionNoteText={currentPromotionNote}
+                    weightNoteText={currentWeightNote}
+                    useWeights={usesWeights}
+                    classRank={activeClassRank}
+                    schoolRank={activeSchoolRank}
+                  />
+                )}
               </div>
             </section>
           </div>

@@ -38,7 +38,8 @@ body {
   min-height: 2.5rem;
 }
 
-#raport-paper {
+#raport-paper,
+#pasca-pkl-paper {
   width: 210mm;
   min-height: 297mm;
   background-color: #ffffff;
@@ -58,7 +59,8 @@ body {
   print-color-adjust: exact !important;
 }
 
-#raport-paper * {
+#raport-paper *,
+#pasca-pkl-paper * {
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
 }
@@ -146,7 +148,8 @@ body {
     overflow: visible !important;
   }
 
-  #raport-paper {
+  #raport-paper,
+  #pasca-pkl-paper {
     width: 210mm !important;
     min-height: 297mm !important;
     box-shadow: none !important;
