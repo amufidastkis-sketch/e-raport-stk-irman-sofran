@@ -998,11 +998,6 @@ export default function App() {
             ".pasca-signature-block",
             ".pasca-signature-signer",
           ],
-          before: includeIdentity
-            ? isPascaPklReport
-              ? "#pasca-pkl-paper"
-              : "#raport-paper"
-            : [],
         },
         html2canvas: {
           scale: 2,
@@ -1017,7 +1012,72 @@ export default function App() {
         },
       };
 
-      await html2pdf().set(opt).from(element).save();
+      await html2pdf()
+        .set(opt)
+        .from(element)
+        .toContainer()
+        .then(function preparePdfContainer() {
+          const container = this.prop.container;
+          const exportRoot = container.querySelector(`#${element.id}`);
+          if (!exportRoot) {
+            throw new Error("Elemen PDF tidak ditemukan pada salinan ekspor.");
+          }
+
+          if (exportRoot.classList.contains("print-documents")) {
+            exportRoot.style.setProperty("display", "block", "important");
+            exportRoot.style.setProperty("width", "210mm", "important");
+            exportRoot.style.setProperty("gap", "0", "important");
+
+            exportRoot.querySelectorAll(".print-only-wrapper").forEach((wrapper) => {
+              wrapper.style.setProperty("display", "block", "important");
+              wrapper.style.setProperty("width", "100%", "important");
+              wrapper.style.setProperty("margin", "0", "important");
+              wrapper.style.setProperty("padding", "0", "important");
+            });
+          }
+
+          const paperSelector = "#identity-paper, #raport-paper, #pasca-pkl-paper";
+          const papers = [];
+          if (exportRoot.matches(paperSelector)) {
+            papers.push(exportRoot);
+          }
+          papers.push(...exportRoot.querySelectorAll(paperSelector));
+          papers.forEach((paper) => {
+            paper.style.setProperty("min-height", "0", "important");
+            paper.style.setProperty("height", "auto", "important");
+          });
+
+          if (includeIdentity) {
+            const identityPaper = exportRoot.querySelector("#identity-paper");
+            const reportPaper = exportRoot.querySelector(
+              isPascaPklReport ? "#pasca-pkl-paper" : "#raport-paper"
+            );
+            if (!identityPaper || !reportPaper) {
+              throw new Error("Lembar identitas atau raport tidak ditemukan untuk ekspor.");
+            }
+
+            const pageHeight = this.prop.pageSize.inner.px.height;
+            const containerTop = container.getBoundingClientRect().top;
+            const reportTop =
+              reportPaper.getBoundingClientRect().top - containerTop;
+            const remainder = reportTop % pageHeight;
+            const pageBreakHeight =
+              remainder < 0.5 || pageHeight - remainder < 0.5
+                ? 0
+                : pageHeight - remainder;
+
+            if (pageBreakHeight > 0) {
+              const pageBreak = container.ownerDocument.createElement("div");
+              pageBreak.setAttribute("aria-hidden", "true");
+              pageBreak.style.height = `${pageBreakHeight}px`;
+              pageBreak.style.width = "100%";
+              reportPaper.parentNode.insertBefore(pageBreak, reportPaper);
+            }
+          }
+        })
+        .toCanvas()
+        .toPdf()
+        .save();
       notify(`PDF "${filename}" berhasil diunduh.`);
     } catch (err) {
       console.error("Gagal generate PDF:", err);
