@@ -57,7 +57,7 @@ export default function PascaPklPreview({ data, schoolInfo }) {
           <img
             src={schoolInfo.logoUrl || "./logo-kop-default.png"}
             alt="Logo STK Irman Sofran"
-            className="h-16 w-16 shrink-0 object-contain"
+            className="school-kop-logo"
           />
           <div className="flex-1 text-center">
             <h1 className="text-sm font-bold uppercase tracking-wide">

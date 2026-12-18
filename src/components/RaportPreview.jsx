@@ -33,7 +33,7 @@ export default function RaportPreview({
           <img
             src={schoolInfo.logoUrl || "./logo-kop-default.png"}
             alt="Logo Sekolah"
-            className="w-16 h-16 object-contain shrink-0"
+            className="school-kop-logo"
           />
           <div className="flex-1 text-center pr-8">
             <h1 className="text-sm font-bold tracking-wide uppercase text-slate-900">

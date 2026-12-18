@@ -77,6 +77,15 @@ body {
   gap: 1.25rem;
 }
 
+.school-kop-logo {
+  height: 90px;
+  width: auto;
+  max-width: 120px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  object-position: center;
+}
+
 .signature-canvas {
   touch-action: none;
 }
@@ -179,5 +188,12 @@ body {
   .print-documents {
     display: block !important;
     width: 100% !important;
+  }
+
+  .school-kop-logo {
+    height: 90px !important;
+    width: auto !important;
+    max-width: 120px !important;
+    object-fit: contain !important;
   }
 }

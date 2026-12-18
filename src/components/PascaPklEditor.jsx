@@ -28,7 +28,11 @@ function createObjective() {
   };
 }
 
-export default function PascaPklEditor({ data, onChange }) {
+export default function PascaPklEditor({
+  data,
+  globalSignatures = {},
+  onChange,
+}) {
   const updateField = (field, value) => {
     onChange({ ...data, [field]: value });
   };
@@ -244,11 +248,14 @@ export default function PascaPklEditor({ data, onChange }) {
               identityLabel: data.leftIdentityLabel,
               identityNumber: data.leftIdentityNumber,
               signature: data.leftSignature,
+              globalSignature: globalSignatures.homeroom,
+              overrideEnabled: data.leftSignatureOverrideEnabled,
               titleField: "leftSignTitle",
               nameField: "leftSignName",
               identityLabelField: "leftIdentityLabel",
               identityNumberField: "leftIdentityNumber",
               signatureField: "leftSignature",
+              overrideEnabledField: "leftSignatureOverrideEnabled",
               sectionTitle: "Kolom kiri — Guru Pembimbing",
             },
             {
@@ -257,19 +264,25 @@ export default function PascaPklEditor({ data, onChange }) {
               identityLabel: data.rightIdentityLabel,
               identityNumber: data.rightIdentityNumber,
               signature: data.rightSignature,
+              globalSignature: globalSignatures.workplace,
+              overrideEnabled: data.rightSignatureOverrideEnabled,
               titleField: "rightSignTitle",
               nameField: "rightSignName",
               identityLabelField: "rightIdentityLabel",
               identityNumberField: "rightIdentityNumber",
               signatureField: "rightSignature",
+              overrideEnabledField: "rightSignatureOverrideEnabled",
               sectionTitle: "Kolom kanan — Pembimbing Dunia Kerja",
             },
-          ].map((signer) => (
-            <div
-              key={signer.titleField}
-              className="space-y-2 rounded-lg border border-slate-200 p-2.5"
-            >
-              <h4 className="text-[11px] font-bold text-slate-700">{signer.sectionTitle}</h4>
+          ].map((signer) => {
+            const isOverride =
+              signer.overrideEnabled ?? Boolean(signer.signature);
+            return (
+              <div
+                key={signer.titleField}
+                className="space-y-2 rounded-lg border border-slate-200 p-2.5"
+              >
+                <h4 className="text-[11px] font-bold text-slate-700">{signer.sectionTitle}</h4>
               <label className="block">
                 <span className="mb-1 block text-[10px] font-semibold text-slate-600">
                   Label jabatan
@@ -322,11 +335,53 @@ export default function PascaPklEditor({ data, onChange }) {
               </label>
               <SignaturePad
                 label={signer.sectionTitle}
-                value={signer.signature || ""}
-                onChange={(value) => updateField(signer.signatureField, value)}
+                value={isOverride ? signer.signature || "" : ""}
+                onChange={(value) =>
+                  onChange({
+                    ...data,
+                    [signer.signatureField]: value,
+                    [signer.overrideEnabledField]: true,
+                  })
+                }
               />
-            </div>
-          ))}
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="text-slate-500">
+                  {isOverride
+                    ? "Override khusus siswa aktif."
+                    : signer.globalSignature
+                    ? "Saat ini memakai TTD global."
+                    : "Belum ada TTD global; kolom ini kosong."}
+                </span>
+                <button
+                  type="button"
+                  disabled={!isOverride}
+                  onClick={() =>
+                    onChange({
+                      ...data,
+                      [signer.signatureField]: "",
+                      [signer.overrideEnabledField]: false,
+                    })
+                  }
+                  className="rounded bg-slate-100 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Gunakan TTD global
+                </button>
+              </div>
+              {!isOverride && signer.globalSignature && (
+                <div className="flex items-center gap-2 rounded bg-slate-50 p-2">
+                  <img
+                    src={signer.globalSignature}
+                    alt={`TTD global ${signer.sectionTitle}`}
+                    className="signature-image"
+                  />
+                  <span className="text-[10px] text-slate-500">
+                    Tanda tangan global yang digunakan pada raport.
+                  </span>
+                </div>
+              )}
+              </div>
+            );
+          })}
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold text-slate-700">
               Kota &amp; tanggal tanda tangan

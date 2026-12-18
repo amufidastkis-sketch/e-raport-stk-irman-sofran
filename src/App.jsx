@@ -50,6 +50,41 @@ function resolveKopLogoUrl(logoUrl) {
   return logoUrl;
 }
 
+const SIGNATURE_LEGACY_FIELDS = {
+  homeroom: "homeroomSignature",
+  principal: "principalSignature",
+  coordinator: "coordinatorSignature",
+  workplace: "workplaceSignature",
+};
+
+function buildInitialGlobalSignatures(savedData) {
+  const savedSignatures = savedData?.globalSignatures || {};
+  const savedSchoolInfo = savedData?.schoolInfo || {};
+
+  return Object.fromEntries(
+    Object.entries(SIGNATURE_LEGACY_FIELDS).map(([role, legacyField]) => [
+      role,
+      typeof savedSignatures[role] === "string"
+        ? savedSignatures[role]
+        : typeof savedSchoolInfo[legacyField] === "string"
+        ? savedSchoolInfo[legacyField]
+        : "",
+    ])
+  );
+}
+
+function withLegacySignatures(schoolInfo, signatures) {
+  return {
+    ...schoolInfo,
+    ...Object.fromEntries(
+      Object.entries(SIGNATURE_LEGACY_FIELDS).map(([role, legacyField]) => [
+        legacyField,
+        signatures[role] || "",
+      ])
+    ),
+  };
+}
+
 function buildInitialItemsByType() {
   return {
     umum: RAPORT_TYPES.umum.defaultItems.map((i) => ({ ...i })),
@@ -165,6 +200,9 @@ export default function App() {
     ...(savedData?.schoolInfo || {}),
     logoUrl: resolveKopLogoUrl(savedData?.schoolInfo?.logoUrl),
   });
+  const [globalSignatures, setGlobalSignatures] = useState(() =>
+    buildInitialGlobalSignatures(savedData)
+  );
   const [predicates, setPredicates] = useState(
     savedData?.predicates?.length === 5 ? savedData.predicates : DEFAULT_PREDICATES
   );
@@ -241,10 +279,13 @@ export default function App() {
   }, []);
 
   const persistAll = (nextState = {}) => {
+    const signatures = nextState.globalSignatures ?? globalSignatures;
+    const schoolSettings = nextState.schoolInfo ?? schoolInfo;
     const payload = {
       students: nextState.students ?? students,
       itemsByType: nextState.itemsByType ?? itemsByType,
-      schoolInfo: nextState.schoolInfo ?? schoolInfo,
+      schoolInfo: withLegacySignatures(schoolSettings, signatures),
+      globalSignatures: signatures,
       predicates: nextState.predicates ?? predicates,
       noteDefaults: nextState.noteDefaults ?? noteDefaults,
       academicYears: nextState.academicYears ?? academicYears,
@@ -267,6 +308,7 @@ export default function App() {
     students,
     itemsByType,
     schoolInfo,
+    globalSignatures,
     predicates,
     noteDefaults,
     academicYears,
@@ -295,6 +337,38 @@ export default function App() {
       ),
     [activeStudent, schoolInfo, pascaPklByStudent]
   );
+  const effectiveSchoolInfo = useMemo(() => {
+    const overrides = activeStudent?.signatureOverrides || {};
+    const resolveSignature = (role) =>
+      Object.hasOwn(overrides, role)
+        ? overrides[role] || ""
+        : globalSignatures[role] || "";
+
+    return {
+      ...schoolInfo,
+      principalSignature: resolveSignature("principal"),
+      homeroomSignature: resolveSignature("homeroom"),
+      coordinatorSignature: resolveSignature("coordinator"),
+    };
+  }, [activeStudent, globalSignatures, schoolInfo]);
+  const effectivePascaPklData = useMemo(() => {
+    const leftOverride =
+      currentPascaPklData.leftSignatureOverrideEnabled ??
+      Boolean(currentPascaPklData.leftSignature);
+    const rightOverride =
+      currentPascaPklData.rightSignatureOverrideEnabled ??
+      Boolean(currentPascaPklData.rightSignature);
+
+    return {
+      ...currentPascaPklData,
+      leftSignature: leftOverride
+        ? currentPascaPklData.leftSignature || ""
+        : globalSignatures.homeroom || "",
+      rightSignature: rightOverride
+        ? currentPascaPklData.rightSignature || ""
+        : globalSignatures.workplace || "",
+    };
+  }, [currentPascaPklData, globalSignatures]);
 
   useEffect(() => {
     if (isPascaPklEligible) return;
@@ -308,6 +382,10 @@ export default function App() {
       ...prev,
       [activeStudent.id]: nextData,
     }));
+  };
+
+  const updateGlobalSignature = (role, value) => {
+    setGlobalSignatures((prev) => ({ ...prev, [role]: value }));
   };
 
   const classOptions = useMemo(() => {
@@ -454,6 +532,21 @@ export default function App() {
     setStudents((prev) =>
       prev.map((s) => (s.id === activeStudent.id ? { ...s, [field]: value } : s))
     );
+  };
+
+  const updateStudentSignatureOverride = (role, value) => {
+    if (!activeStudent) return;
+    updateStudentField("signatureOverrides", {
+      ...(activeStudent.signatureOverrides || {}),
+      [role]: value,
+    });
+  };
+
+  const clearStudentSignatureOverride = (role) => {
+    if (!activeStudent) return;
+    const signatureOverrides = { ...(activeStudent.signatureOverrides || {}) };
+    delete signatureOverrides[role];
+    updateStudentField("signatureOverrides", signatureOverrides);
   };
 
   const updateWeightSetting = (enabled) => {
@@ -744,7 +837,8 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       students,
       itemsByType,
-      schoolInfo,
+      schoolInfo: withLegacySignatures(schoolInfo, globalSignatures),
+      globalSignatures,
       predicates,
       noteDefaults,
       academicYears,
@@ -798,6 +892,17 @@ export default function App() {
             importedSchoolInfo.logoUrl = resolveKopLogoUrl(importedSchoolInfo.logoUrl);
           }
           setSchoolInfo((prev) => ({ ...prev, ...importedSchoolInfo }));
+        }
+        const importedSignatures = {};
+        Object.entries(SIGNATURE_LEGACY_FIELDS).forEach(([role, legacyField]) => {
+          if (typeof parsed.globalSignatures?.[role] === "string") {
+            importedSignatures[role] = parsed.globalSignatures[role];
+          } else if (typeof parsed.schoolInfo?.[legacyField] === "string") {
+            importedSignatures[role] = parsed.schoolInfo[legacyField];
+          }
+        });
+        if (Object.keys(importedSignatures).length) {
+          setGlobalSignatures((prev) => ({ ...prev, ...importedSignatures }));
         }
         if (
           parsed.pascaPklByStudent &&
@@ -1250,7 +1355,10 @@ export default function App() {
                 <span>PDF dan print mengikuti lembar ini</span>
               </div>
               <div id="print-documents" className="print-documents">
-                <IdentityPreview student={activeStudent} schoolInfo={schoolInfo} />
+                <IdentityPreview
+                  student={activeStudent}
+                  schoolInfo={effectiveSchoolInfo}
+                />
               </div>
             </section>
           </div>
@@ -2040,18 +2148,84 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+                    <div>
+                      <h3 className="font-bold text-slate-800">Tanda Tangan Global</h3>
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        TTD ini otomatis digunakan semua siswa di raport terkait. Gunakan
+                        override per siswa hanya bila diperlukan.
+                      </p>
+                    </div>
                     <SignaturePad
-                      label="Wali Kelas"
-                      value={schoolInfo.homeroomSignature || ""}
-                      onChange={(value) => setSchoolInfo((prev) => ({ ...prev, homeroomSignature: value }))}
+                      label="Wali Kelas / Guru Pembimbing Pasca PKL"
+                      value={globalSignatures.homeroom || ""}
+                      onChange={(value) => updateGlobalSignature("homeroom", value)}
                     />
                     <SignaturePad
                       label="Kepala Sekolah"
-                      value={schoolInfo.principalSignature || ""}
-                      onChange={(value) => setSchoolInfo((prev) => ({ ...prev, principalSignature: value }))}
+                      value={globalSignatures.principal || ""}
+                      onChange={(value) => updateGlobalSignature("principal", value)}
+                    />
+                    <SignaturePad
+                      label="Koordinator Tahfidz"
+                      value={globalSignatures.coordinator || ""}
+                      onChange={(value) => updateGlobalSignature("coordinator", value)}
+                    />
+                    <SignaturePad
+                      label="Pembimbing Dunia Kerja — Pasca PKL"
+                      value={globalSignatures.workplace || ""}
+                      onChange={(value) => updateGlobalSignature("workplace", value)}
                     />
                   </div>
+                  {activeStudent && (
+                    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                      <div>
+                        <h3 className="font-bold text-slate-800">
+                          Override TTD per Siswa — {activeStudent.name}
+                        </h3>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Kosongkan override untuk memakai TTD global. Override hanya
+                          memengaruhi siswa yang sedang dipilih.
+                        </p>
+                      </div>
+                      {[
+                        ["principal", "Kepala Sekolah"],
+                        ["homeroom", "Wali Kelas / Guru Pembimbing"],
+                        ["coordinator", "Koordinator Tahfidz"],
+                      ].map(([role, label]) => {
+                        const overrides = activeStudent.signatureOverrides || {};
+                        const hasOverride = Object.hasOwn(overrides, role);
+                        return (
+                          <div key={role} className="space-y-1">
+                            <SignaturePad
+                              label={`${label} — ${activeStudent.name}`}
+                              value={hasOverride ? overrides[role] || "" : ""}
+                              onChange={(value) =>
+                                updateStudentSignatureOverride(role, value)
+                              }
+                            />
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="text-slate-500">
+                                {hasOverride
+                                  ? "Override khusus siswa aktif."
+                                  : globalSignatures[role]
+                                  ? "Saat ini memakai TTD global."
+                                  : "Belum ada TTD global; kolom ini kosong."}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!hasOverride}
+                                onClick={() => clearStudentSignatureOverride(role)}
+                                className="rounded bg-slate-100 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Gunakan TTD global
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Wali Kelas</label>
@@ -2109,11 +2283,6 @@ export default function App() {
                       className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                     />
                   </div>
-                  <SignaturePad
-                    label="Koordinator Tahfidz"
-                    value={schoolInfo.coordinatorSignature || ""}
-                    onChange={(value) => setSchoolInfo((prev) => ({ ...prev, coordinatorSignature: value }))}
-                  />
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">
@@ -2283,6 +2452,7 @@ export default function App() {
               {leftTab === "pasca-pkl" && activeStudent && isPascaPklEligible && (
                 <PascaPklEditor
                   data={currentPascaPklData}
+                  globalSignatures={globalSignatures}
                   onChange={updatePascaPklData}
                 />
               )}
@@ -2336,16 +2506,22 @@ export default function App() {
                 className={`print-documents ${schoolInfo.includeIdentityPage ? "with-identity" : ""}`}
               >
                 {schoolInfo.includeIdentityPage && (
-                  <IdentityPreview student={activeStudent} schoolInfo={schoolInfo} />
+                  <IdentityPreview
+                    student={activeStudent}
+                    schoolInfo={effectiveSchoolInfo}
+                  />
                 )}
                 {reportMode === "pasca-pkl" && isPascaPklEligible ? (
-                  <PascaPklPreview data={currentPascaPklData} schoolInfo={schoolInfo} />
+                  <PascaPklPreview
+                    data={effectivePascaPklData}
+                    schoolInfo={schoolInfo}
+                  />
                 ) : (
                   <RaportPreview
                     activeType={activeType}
                     student={activeStudent}
                     summary={summary}
-                    schoolInfo={schoolInfo}
+                    schoolInfo={effectiveSchoolInfo}
                     noteText={currentNote}
                     promotionNoteText={currentPromotionNote}
                     weightNoteText={currentWeightNote}

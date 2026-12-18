@@ -327,7 +327,7 @@ export default function RankingPanel({
                 <img
                   src={schoolInfo.logoUrl}
                   alt="Logo sekolah"
-                  className="h-16 w-16 object-contain"
+                  className="school-kop-logo"
                   crossOrigin="anonymous"
                 />
               )}
