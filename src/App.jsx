@@ -40,6 +40,10 @@ import IdentityPreview from "./components/IdentityPreview";
 const STORAGE_KEY = "sistem_input_raport_v1";
 const DEFAULT_KOP_LOGO_URL = `${import.meta.env.BASE_URL}logo-kop-default.png`;
 
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function resolveKopLogoUrl(logoUrl) {
   if (
     !logoUrl ||
@@ -236,12 +240,14 @@ export default function App() {
   });
 
   const [toastMessage, setToastMessage] = useState("");
+  const [pendingImportNotice, setPendingImportNotice] = useState("");
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const importInputRef = useRef(null);
   const studentEditRef = useRef(null);
+  const skipNextAutoSaveRef = useRef(false);
 
   const notify = (msg) => {
     setToastMessage(msg);
@@ -303,6 +309,10 @@ export default function App() {
 
   // Auto-save ke localStorage
   useEffect(() => {
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
     persistAll();
   }, [
     students,
@@ -315,6 +325,13 @@ export default function App() {
     useWeightsByType,
     pascaPklByStudent,
   ]);
+
+  useEffect(() => {
+    if (pendingImportNotice) {
+      notify(pendingImportNotice);
+      setPendingImportNotice("");
+    }
+  }, [pendingImportNotice]);
 
   const handleManualSave = () => {
     notify(
@@ -855,89 +872,167 @@ export default function App() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify("Backup JSON berhasil diunduh.");
   };
 
   const handleImportJson = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result || "{}"));
-        if (Array.isArray(parsed.students)) {
-          setStudents(
-            parsed.students.map((student) => ({
-              ...student,
-              academicYear: student.academicYear || academicYears[0] || "",
-            }))
-          );
-          setSelectedStudentId(parsed.students[0]?.id || "");
-        }
-        if (parsed.itemsByType) {
-          setItemsByType((prev) => ({ ...prev, ...parsed.itemsByType }));
-        }
-        if (parsed.itemsByType || parsed.useWeightsByType) {
-          setUseWeightsByType(
-            buildInitialWeightSettings({
-              ...parsed,
-              itemsByType: { ...itemsByType, ...(parsed.itemsByType || {}) },
-            })
-          );
-        }
-        if (parsed.schoolInfo) {
-          const importedSchoolInfo = { ...parsed.schoolInfo };
-          if (Object.hasOwn(importedSchoolInfo, "logoUrl")) {
-            importedSchoolInfo.logoUrl = resolveKopLogoUrl(importedSchoolInfo.logoUrl);
-          }
-          setSchoolInfo((prev) => ({ ...prev, ...importedSchoolInfo }));
-        }
-        const importedSignatures = {};
-        Object.entries(SIGNATURE_LEGACY_FIELDS).forEach(([role, legacyField]) => {
-          if (typeof parsed.globalSignatures?.[role] === "string") {
-            importedSignatures[role] = parsed.globalSignatures[role];
-          } else if (typeof parsed.schoolInfo?.[legacyField] === "string") {
-            importedSignatures[role] = parsed.schoolInfo[legacyField];
-          }
-        });
-        if (Object.keys(importedSignatures).length) {
-          setGlobalSignatures((prev) => ({ ...prev, ...importedSignatures }));
-        }
+        const parsed = JSON.parse(String(reader.result || ""));
         if (
-          parsed.pascaPklByStudent &&
-          typeof parsed.pascaPklByStudent === "object" &&
-          !Array.isArray(parsed.pascaPklByStudent)
+          !isRecord(parsed) ||
+          !Array.isArray(parsed.students) ||
+          !isRecord(parsed.itemsByType)
         ) {
-          setPascaPklByStudent(parsed.pascaPklByStudent);
+          throw new Error("Struktur inti backup tidak ditemukan.");
         }
-        if (Array.isArray(parsed.predicates) && parsed.predicates.length > 0) {
-          setPredicates(parsed.predicates);
+
+        const studentIds = parsed.students.map((student) =>
+          isRecord(student) && student.id != null ? String(student.id) : ""
+        );
+        if (
+          parsed.students.some(
+            (student) =>
+              !isRecord(student) ||
+              student.id == null ||
+              !String(student.id).trim() ||
+              typeof student.name !== "string"
+          ) ||
+          new Set(studentIds).size !== studentIds.length
+        ) {
+          throw new Error("Daftar siswa pada backup tidak valid.");
         }
-        if (Array.isArray(parsed.academicYears) && parsed.academicYears.length > 0) {
-          setAcademicYears(parsed.academicYears);
+
+        if (
+          !Object.keys(RAPORT_TYPES).some((type) =>
+            Object.hasOwn(parsed.itemsByType, type)
+          ) ||
+          Object.values(parsed.itemsByType).some(
+            (items) =>
+              !Array.isArray(items) ||
+              items.some((item) => !isRecord(item))
+          )
+        ) {
+          throw new Error("Daftar mapel atau komponen pada backup tidak valid.");
         }
-        if (parsed.noteDefaults || parsed.weightNotes) {
-          setNoteDefaults((prev) => ({
-            note: {
-              ...prev.note,
-              ...(parsed.noteDefaults?.note || {}),
-            },
-            promotion: {
-              ...prev.promotion,
-              ...(parsed.noteDefaults?.promotion || {}),
-            },
-            weight: {
-              ...prev.weight,
-              ...(parsed.weightNotes || {}),
-              ...(parsed.noteDefaults?.weight || {}),
-            },
-          }));
+
+        if (
+          (Object.hasOwn(parsed, "schoolInfo") && !isRecord(parsed.schoolInfo)) ||
+          (Object.hasOwn(parsed, "globalSignatures") &&
+            !isRecord(parsed.globalSignatures)) ||
+          (Object.hasOwn(parsed, "useWeightsByType") &&
+            !isRecord(parsed.useWeightsByType)) ||
+          (Object.hasOwn(parsed, "noteDefaults") &&
+            !isRecord(parsed.noteDefaults)) ||
+          (Object.hasOwn(parsed, "weightNotes") &&
+            !isRecord(parsed.weightNotes)) ||
+          (Object.hasOwn(parsed, "pascaPklByStudent") &&
+            !isRecord(parsed.pascaPklByStudent)) ||
+          (Object.hasOwn(parsed, "predicates") &&
+            (!Array.isArray(parsed.predicates) ||
+              parsed.predicates.some((predicate) => !isRecord(predicate)))) ||
+          (Object.hasOwn(parsed, "academicYears") &&
+            (!Array.isArray(parsed.academicYears) ||
+              parsed.academicYears.some((year) => typeof year !== "string"))) ||
+          Object.values(parsed.useWeightsByType || {}).some(
+            (value) => typeof value !== "boolean"
+          ) ||
+          Object.values(parsed.globalSignatures || {}).some(
+            (value) => typeof value !== "string"
+          ) ||
+          Object.values(parsed.pascaPklByStudent || {}).some(
+            (value) => !isRecord(value)
+          )
+        ) {
+          throw new Error("Pengaturan pada backup tidak valid.");
         }
-        notify("Data JSON berhasil diimpor.");
+
+        const nextAcademicYears =
+          parsed.academicYears?.length > 0
+            ? parsed.academicYears
+            : DEFAULT_ACADEMIC_YEARS;
+        const nextStudents = parsed.students.map((student) => ({
+          ...student,
+          academicYear:
+            student.academicYear ||
+            nextAcademicYears[0] ||
+            getCurrentAcademicYear(),
+        }));
+        const nextItemsByType = {
+          ...buildInitialItemsByType(),
+          ...parsed.itemsByType,
+        };
+        const nextSchoolInfo = {
+          ...DEFAULT_SCHOOL_INFO,
+          ...(parsed.schoolInfo || {}),
+          logoUrl: resolveKopLogoUrl(parsed.schoolInfo?.logoUrl),
+        };
+        const nextGlobalSignatures = buildInitialGlobalSignatures(parsed);
+        const nextPredicates =
+          parsed.predicates?.length > 0 ? parsed.predicates : DEFAULT_PREDICATES;
+        const nextNoteDefaults = buildInitialNoteDefaults(parsed);
+        const nextUseWeightsByType = buildInitialWeightSettings({
+          ...parsed,
+          itemsByType: nextItemsByType,
+        });
+        const nextPascaPklByStudent = parsed.pascaPklByStudent || {};
+        const importedState = {
+          students: nextStudents,
+          itemsByType: nextItemsByType,
+          schoolInfo: nextSchoolInfo,
+          globalSignatures: nextGlobalSignatures,
+          predicates: nextPredicates,
+          noteDefaults: nextNoteDefaults,
+          academicYears: nextAcademicYears,
+          useWeightsByType: nextUseWeightsByType,
+          pascaPklByStudent: nextPascaPklByStudent,
+        };
+
+        if (!persistAll(importedState)) {
+          notify("Import dibatalkan: data tidak dapat disimpan ke localStorage.");
+          return;
+        }
+
+        skipNextAutoSaveRef.current = true;
+        setStudents(nextStudents);
+        setSelectedStudentId(nextStudents[0]?.id || "");
+        setItemsByType(nextItemsByType);
+        setSchoolInfo(nextSchoolInfo);
+        setGlobalSignatures(nextGlobalSignatures);
+        setPredicates(nextPredicates);
+        setNoteDefaults(nextNoteDefaults);
+        setAcademicYears(nextAcademicYears);
+        setUseWeightsByType(nextUseWeightsByType);
+        setPascaPklByStudent(nextPascaPklByStudent);
+        setSearchStudent("");
+        setStudentListSearch("");
+        setClassFilter("ALL");
+        setAcademicYearFilter("ALL");
+        setSemesterFilter("ALL");
+
+        const itemCount = Object.values(nextItemsByType).reduce(
+          (total, items) => total + items.length,
+          0
+        );
+        const signatureCount = Object.values(nextGlobalSignatures).filter(
+          Boolean
+        ).length;
+        setPendingImportNotice(
+          `Backup diimpor: ${nextStudents.length} siswa, ${itemCount} mapel/komponen, ${Object.keys(nextPascaPklByStudent).length} data Pasca PKL, ${signatureCount} TTD global.`
+        );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
-        notify("File JSON tidak valid.");
+        notify(
+          error instanceof SyntaxError
+            ? "File JSON tidak valid."
+            : "Struktur backup tidak sesuai format E-Raport STK Irman Sofran."
+        );
       }
     };
     reader.onerror = () => {
@@ -945,7 +1040,6 @@ export default function App() {
       notify("File backup gagal dibaca.");
     };
     reader.readAsText(file);
-    e.target.value = "";
   };
 
   const handleDownloadPdf = async () => {
