@@ -77,8 +77,22 @@ body {
   gap: 1.25rem;
 }
 
+.report-signature-block,
+.report-signature-signer,
+.pasca-signature-block,
+.pasca-signature-signer {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.report-grade-table tr,
+.pasca-goal-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .school-kop-logo {
-  height: 90px;
+  height: 96px;
   width: auto;
   max-width: 120px;
   flex: 0 0 auto;
@@ -164,9 +178,9 @@ body {
     box-shadow: none !important;
     border: 1.5px solid #1e293b !important;
     margin: 0 auto !important;
-    padding: 7mm !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
+    padding: 5mm !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
 
   #identity-paper {
@@ -191,9 +205,28 @@ body {
   }
 
   .school-kop-logo {
-    height: 90px !important;
+    height: 96px !important;
     width: auto !important;
     max-width: 120px !important;
     object-fit: contain !important;
+  }
+
+  #raport-paper .report-student-details {
+    margin-bottom: 7px !important;
+    line-height: 1.2 !important;
+  }
+
+  #raport-paper .report-grade-table th,
+  #raport-paper .report-grade-table td,
+  #pasca-pkl-paper .pasca-goal-table th,
+  #pasca-pkl-paper .pasca-goal-table td {
+    padding-top: 2.5px !important;
+    padding-bottom: 2.5px !important;
+    line-height: 1.15 !important;
+  }
+
+  #raport-paper .report-signature-block,
+  #pasca-pkl-paper .pasca-signature-block {
+    margin-top: 10px !important;
   }
 }

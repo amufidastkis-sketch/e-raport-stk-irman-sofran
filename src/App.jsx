@@ -992,6 +992,12 @@ export default function App() {
         image: { type: "jpeg", quality: 0.98 },
         pagebreak: {
           mode: ["css", "legacy"],
+          avoid: [
+            ".report-signature-block",
+            ".report-signature-signer",
+            ".pasca-signature-block",
+            ".pasca-signature-signer",
+          ],
           before: includeIdentity
             ? isPascaPklReport
               ? "#pasca-pkl-paper"
