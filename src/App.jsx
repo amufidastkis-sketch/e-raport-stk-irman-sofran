@@ -29,6 +29,7 @@ import {
   isGradeTwelve,
   isSemesterTwo,
 } from "./utils/calculations";
+import { normalizeImportBackup } from "./utils/importBackup";
 import { normalizePascaPklData } from "./data/pascaPkl";
 import RaportPreview from "./components/RaportPreview";
 import PascaPklEditor from "./components/PascaPklEditor";
@@ -39,10 +40,6 @@ import IdentityPreview from "./components/IdentityPreview";
 
 const STORAGE_KEY = "sistem_input_raport_v1";
 const DEFAULT_KOP_LOGO_URL = `${import.meta.env.BASE_URL}logo-kop-default.png`;
-
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function resolveKopLogoUrl(logoUrl) {
   if (
@@ -885,103 +882,35 @@ export default function App() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
-        if (
-          !isRecord(parsed) ||
-          !Array.isArray(parsed.students) ||
-          !isRecord(parsed.itemsByType)
-        ) {
-          throw new Error("Struktur inti backup tidak ditemukan.");
-        }
-
-        const studentIds = parsed.students.map((student) =>
-          isRecord(student) && student.id != null ? String(student.id) : ""
-        );
-        if (
-          parsed.students.some(
-            (student) =>
-              !isRecord(student) ||
-              student.id == null ||
-              !String(student.id).trim() ||
-              typeof student.name !== "string"
-          ) ||
-          new Set(studentIds).size !== studentIds.length
-        ) {
-          throw new Error("Daftar siswa pada backup tidak valid.");
-        }
-
-        if (
-          !Object.keys(RAPORT_TYPES).some((type) =>
-            Object.hasOwn(parsed.itemsByType, type)
-          ) ||
-          Object.values(parsed.itemsByType).some(
-            (items) =>
-              !Array.isArray(items) ||
-              items.some((item) => !isRecord(item))
-          )
-        ) {
-          throw new Error("Daftar mapel atau komponen pada backup tidak valid.");
-        }
-
-        if (
-          (Object.hasOwn(parsed, "schoolInfo") && !isRecord(parsed.schoolInfo)) ||
-          (Object.hasOwn(parsed, "globalSignatures") &&
-            !isRecord(parsed.globalSignatures)) ||
-          (Object.hasOwn(parsed, "useWeightsByType") &&
-            !isRecord(parsed.useWeightsByType)) ||
-          (Object.hasOwn(parsed, "noteDefaults") &&
-            !isRecord(parsed.noteDefaults)) ||
-          (Object.hasOwn(parsed, "weightNotes") &&
-            !isRecord(parsed.weightNotes)) ||
-          (Object.hasOwn(parsed, "pascaPklByStudent") &&
-            !isRecord(parsed.pascaPklByStudent)) ||
-          (Object.hasOwn(parsed, "predicates") &&
-            (!Array.isArray(parsed.predicates) ||
-              parsed.predicates.some((predicate) => !isRecord(predicate)))) ||
-          (Object.hasOwn(parsed, "academicYears") &&
-            (!Array.isArray(parsed.academicYears) ||
-              parsed.academicYears.some((year) => typeof year !== "string"))) ||
-          Object.values(parsed.useWeightsByType || {}).some(
-            (value) => typeof value !== "boolean"
-          ) ||
-          Object.values(parsed.globalSignatures || {}).some(
-            (value) => typeof value !== "string"
-          ) ||
-          Object.values(parsed.pascaPklByStudent || {}).some(
-            (value) => !isRecord(value)
-          )
-        ) {
-          throw new Error("Pengaturan pada backup tidak valid.");
-        }
-
-        const nextAcademicYears =
-          parsed.academicYears?.length > 0
-            ? parsed.academicYears
-            : DEFAULT_ACADEMIC_YEARS;
-        const nextStudents = parsed.students.map((student) => ({
+        const normalized = normalizeImportBackup(parsed, {
+          students,
+          itemsByType,
+          schoolInfo,
+          globalSignatures,
+          predicates,
+          noteDefaults,
+          academicYears,
+          useWeightsByType,
+          pascaPklByStudent,
+        });
+        const nextAcademicYears = normalized.academicYears;
+        const nextStudents = normalized.students.map((student) => ({
           ...student,
           academicYear:
             student.academicYear ||
             nextAcademicYears[0] ||
             getCurrentAcademicYear(),
         }));
-        const nextItemsByType = {
-          ...buildInitialItemsByType(),
-          ...parsed.itemsByType,
-        };
         const nextSchoolInfo = {
-          ...DEFAULT_SCHOOL_INFO,
-          ...(parsed.schoolInfo || {}),
-          logoUrl: resolveKopLogoUrl(parsed.schoolInfo?.logoUrl),
+          ...normalized.schoolInfo,
+          logoUrl: resolveKopLogoUrl(normalized.schoolInfo.logoUrl),
         };
-        const nextGlobalSignatures = buildInitialGlobalSignatures(parsed);
-        const nextPredicates =
-          parsed.predicates?.length > 0 ? parsed.predicates : DEFAULT_PREDICATES;
-        const nextNoteDefaults = buildInitialNoteDefaults(parsed);
-        const nextUseWeightsByType = buildInitialWeightSettings({
-          ...parsed,
-          itemsByType: nextItemsByType,
-        });
-        const nextPascaPklByStudent = parsed.pascaPklByStudent || {};
+        const nextItemsByType = normalized.itemsByType;
+        const nextGlobalSignatures = normalized.globalSignatures;
+        const nextPredicates = normalized.predicates;
+        const nextNoteDefaults = buildInitialNoteDefaults(normalized);
+        const nextUseWeightsByType = buildInitialWeightSettings(normalized);
+        const nextPascaPklByStudent = normalized.pascaPklByStudent;
         const importedState = {
           students: nextStudents,
           itemsByType: nextItemsByType,
@@ -1031,7 +960,8 @@ export default function App() {
         notify(
           error instanceof SyntaxError
             ? "File JSON tidak valid."
-            : "Struktur backup tidak sesuai format E-Raport STK Irman Sofran."
+            : error.message ||
+                "Struktur backup tidak sesuai format E-Raport STK Irman Sofran."
         );
       }
     };
