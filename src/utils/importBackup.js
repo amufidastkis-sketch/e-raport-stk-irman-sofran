@@ -398,7 +398,7 @@ function asItemArray(value) {
   return null;
 }
 
-function normalizeItems(source, fallback, isSnapshot) {
+function normalizeItems(source, fallback) {
   const byTypeField = findAlias(source, FIELD_ALIASES.itemsByType);
   const flatItemsField = findAlias(source, FIELD_ALIASES.items);
   const rawByType = isRecord(byTypeField.value)
@@ -428,6 +428,7 @@ function normalizeItems(source, fallback, isSnapshot) {
     tahfidz: ["tahfidzItems", "komponenTahfidz"],
   };
   const itemsByType = {};
+  const providedByType = {};
 
   Object.entries(RAPORT_TYPES).forEach(([type, config]) => {
     const typed = getTypeValue(rawByType, type);
@@ -435,11 +436,16 @@ function normalizeItems(source, fallback, isSnapshot) {
     const typedFlat = groupedFlatItems[type];
     const typedItems = asItemArray(typed.value);
     const directItems = asItemArray(direct.value);
+    providedByType[type] = Boolean(
+      (typed.found && typedItems) ||
+        (direct.found && directItems) ||
+        typedFlat.length > 0
+    );
     let values;
     if (typedItems) values = typedItems;
     else if (directItems) values = directItems;
     else if (typedFlat.length > 0) values = typedFlat;
-    else if (!isSnapshot && Array.isArray(fallback?.[type])) values = fallback[type];
+    else if (Array.isArray(fallback?.[type])) values = fallback[type];
     else values = config.defaultItems;
 
     const seenIds = new Set();
@@ -450,6 +456,7 @@ function normalizeItems(source, fallback, isSnapshot) {
 
   return {
     itemsByType,
+    providedByType,
     found:
       byTypeField.found ||
       flatItemsField.found ||
@@ -475,20 +482,14 @@ function mapLegacyGradeKeys(students, itemsByType) {
   });
 }
 
-function normalizeSchoolInfo(source, fallback, isSnapshot) {
+function normalizeSchoolInfo(source, fallback) {
   const schoolField = findAlias(source, FIELD_ALIASES.schoolInfo);
   const imported = isRecord(schoolField.value)
     ? schoolField.value
     : typeof schoolField.value === "string"
     ? { schoolName: schoolField.value }
     : {};
-  const base = schoolField.found
-    ? isSnapshot
-      ? DEFAULT_SCHOOL_INFO
-      : fallback || DEFAULT_SCHOOL_INFO
-    : isSnapshot
-    ? DEFAULT_SCHOOL_INFO
-    : fallback || DEFAULT_SCHOOL_INFO;
+  const base = fallback || DEFAULT_SCHOOL_INFO;
   const result = { ...base, ...imported };
   const fieldAliases = {
     schoolName: ["schoolName", "namaSekolah", "school"],
@@ -524,7 +525,7 @@ function normalizeSignatureValue(value) {
   return "";
 }
 
-function normalizeSignatures(source, schoolInfo, fallback, isSnapshot) {
+function normalizeSignatures(source, schoolInfo, fallback) {
   const signatureField = findAlias(source, FIELD_ALIASES.globalSignatures);
   const imported = isRecord(signatureField.value) ? signatureField.value : {};
   const signatures = {};
@@ -543,17 +544,15 @@ function normalizeSignatures(source, schoolInfo, fallback, isSnapshot) {
       ? legacyValue.value
       : directValue.found
       ? directValue.value
-      : isSnapshot
-      ? ""
       : fallback?.[role] || "";
     signatures[role] = normalizeSignatureValue(value);
   });
   return signatures;
 }
 
-function normalizePredicates(source, fallback, isSnapshot) {
+function normalizePredicates(source, fallback) {
   const field = findAlias(source, FIELD_ALIASES.predicates);
-  if (!field.found) return isSnapshot ? DEFAULT_PREDICATES : fallback || DEFAULT_PREDICATES;
+  if (!field.found) return fallback || DEFAULT_PREDICATES;
   const entries = Array.isArray(field.value)
     ? field.value
     : isRecord(field.value)
@@ -575,17 +574,17 @@ function normalizePredicates(source, fallback, isSnapshot) {
   return normalized.length > 0 ? normalized : DEFAULT_PREDICATES;
 }
 
-function normalizeYears(source, fallback, isSnapshot) {
+function normalizeYears(source, fallback) {
   const field = findAlias(source, FIELD_ALIASES.academicYears);
   if (!field.found) {
-    return isSnapshot ? DEFAULT_ACADEMIC_YEARS : fallback || DEFAULT_ACADEMIC_YEARS;
+    return fallback || DEFAULT_ACADEMIC_YEARS;
   }
   const values = Array.isArray(field.value) ? field.value : [field.value];
   const years = values.map((year) => String(year || "").trim()).filter(Boolean);
   return years.length > 0 ? years : DEFAULT_ACADEMIC_YEARS;
 }
 
-function normalizeWeightSettings(source, itemsByType, fallback, isSnapshot) {
+function normalizeWeightSettings(source, itemsByType, fallback) {
   const field = findAlias(source, FIELD_ALIASES.useWeightsByType);
   const raw = isRecord(field.value) ? field.value : {};
   return Object.fromEntries(
@@ -594,7 +593,7 @@ function normalizeWeightSettings(source, itemsByType, fallback, isSnapshot) {
       const value =
         typeof imported.value === "boolean"
           ? imported.value
-          : !isSnapshot && typeof fallback?.[type] === "boolean"
+          : typeof fallback?.[type] === "boolean"
           ? fallback[type]
           : itemsByType[type].some((item) => Number(item.weight) > 0);
       return [type, value];
@@ -680,7 +679,7 @@ function normalizePascaRecord(value) {
   return result;
 }
 
-function normalizePascaData(source, students, fallback, isSnapshot) {
+function normalizePascaData(source, students, fallback) {
   const field = findAlias(source, FIELD_ALIASES.pascaPklByStudent);
   const result = {};
   const assign = (id, value) => {
@@ -730,11 +729,11 @@ function normalizePascaData(source, students, fallback, isSnapshot) {
     if (nested.found && !result[student.id]) assign(String(student.id), nested.value);
   });
 
-  if (Object.keys(result).length > 0 || field.found || isSnapshot) return result;
+  if (Object.keys(result).length > 0 || field.found) return result;
   return fallback || {};
 }
 
-function normalizeNoteDefaults(source, fallback, isSnapshot) {
+function normalizeNoteDefaults(source, fallback) {
   const notes = findAlias(source, FIELD_ALIASES.noteDefaults);
   const weightNotes = findAlias(source, FIELD_ALIASES.weightNotes);
   if (notes.found || weightNotes.found) {
@@ -752,7 +751,7 @@ function normalizeNoteDefaults(source, fallback, isSnapshot) {
       },
     };
   }
-  return isSnapshot ? {} : fallback || {};
+  return fallback || {};
 }
 
 function hasRawStudentMap(value) {
@@ -792,6 +791,22 @@ export function normalizeImportBackup(input, fallback = {}) {
     FIELD_ALIASES.weightNotes,
     FIELD_ALIASES.useWeightsByType,
   ].some((aliases) => findAlias(source, aliases).found);
+  const providedSettings = {
+    schoolInfo:
+      schoolField.found ||
+      findAlias(source, FIELD_ALIASES.schoolFields).found,
+    globalSignatures:
+      signaturesField.found ||
+      Object.values(LEGACY_SIGNATURE_FIELDS).some((field) =>
+        findAlias(source, [field]).found
+      ),
+    predicates: findAlias(source, FIELD_ALIASES.predicates).found,
+    noteDefaults:
+      findAlias(source, FIELD_ALIASES.noteDefaults).found ||
+      findAlias(source, FIELD_ALIASES.weightNotes).found,
+    academicYears: findAlias(source, FIELD_ALIASES.academicYears).found,
+    useWeightsByType: findAlias(source, FIELD_ALIASES.useWeightsByType).found,
+  };
   if (
     rawStudents === undefined &&
     !itemsField &&
@@ -803,25 +818,16 @@ export function normalizeImportBackup(input, fallback = {}) {
     throw new Error("File ini tidak berisi data backup yang didukung.");
   }
 
-  const isSnapshot = rawStudents !== undefined || itemsField;
   const initialStudents =
     rawStudents !== undefined
       ? normalizeStudents(rawStudents)
       : fallback.students || INITIAL_STUDENTS;
-  const normalizedItems = normalizeItems(
-    source,
-    fallback.itemsByType,
-    isSnapshot
-  );
+  const normalizedItems = normalizeItems(source, fallback.itemsByType);
   const students = mapLegacyGradeKeys(
     initialStudents,
     normalizedItems.itemsByType
   );
-  const schoolInfo = normalizeSchoolInfo(
-    source,
-    fallback.schoolInfo,
-    isSnapshot
-  );
+  const schoolInfo = normalizeSchoolInfo(source, fallback.schoolInfo);
 
   return {
     students,
@@ -831,30 +837,25 @@ export function normalizeImportBackup(input, fallback = {}) {
       source,
       schoolField.value,
       fallback.globalSignatures,
-      isSnapshot
     ),
-    predicates: normalizePredicates(source, fallback.predicates, isSnapshot),
-    noteDefaults: normalizeNoteDefaults(
-      source,
-      fallback.noteDefaults,
-      isSnapshot
-    ),
-    academicYears: normalizeYears(
-      source,
-      fallback.academicYears,
-      isSnapshot
-    ),
+    predicates: normalizePredicates(source, fallback.predicates),
+    noteDefaults: normalizeNoteDefaults(source, fallback.noteDefaults),
+    academicYears: normalizeYears(source, fallback.academicYears),
     useWeightsByType: normalizeWeightSettings(
       source,
       normalizedItems.itemsByType,
-      fallback.useWeightsByType,
-      isSnapshot
+      fallback.useWeightsByType
     ),
     pascaPklByStudent: normalizePascaData(
       source,
       students,
-      fallback.pascaPklByStudent,
-      isSnapshot
+      fallback.pascaPklByStudent
     ),
+    provided: {
+      students: rawStudents !== undefined,
+      itemsByType: normalizedItems.providedByType,
+      pascaPklByStudent: pascaField.found,
+      settings: providedSettings,
+    },
   };
 }

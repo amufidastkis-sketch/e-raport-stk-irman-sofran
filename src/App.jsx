@@ -30,6 +30,10 @@ import {
   isSemesterTwo,
 } from "./utils/calculations";
 import { normalizeImportBackup } from "./utils/importBackup";
+import {
+  mergeImportContribution,
+  removeImportContribution,
+} from "./utils/importHistory";
 import { normalizePascaPklData } from "./data/pascaPkl";
 import RaportPreview from "./components/RaportPreview";
 import PascaPklEditor from "./components/PascaPklEditor";
@@ -218,6 +222,9 @@ export default function App() {
       ? savedPascaPklData
       : {};
   });
+  const [importedFiles, setImportedFiles] = useState(() =>
+    Array.isArray(savedData?.importedFiles) ? savedData.importedFiles : []
+  );
 
   // Form tambah siswa baru
   const [newStudent, setNewStudent] = useState({
@@ -294,6 +301,7 @@ export default function App() {
       academicYears: nextState.academicYears ?? academicYears,
       useWeightsByType: nextState.useWeightsByType ?? useWeightsByType,
       pascaPklByStudent: nextState.pascaPklByStudent ?? pascaPklByStudent,
+      importedFiles: nextState.importedFiles ?? importedFiles,
     };
   };
 
@@ -325,6 +333,7 @@ export default function App() {
     academicYears,
     useWeightsByType,
     pascaPklByStudent,
+    importedFiles,
   ]);
 
   useEffect(() => {
@@ -889,34 +898,37 @@ export default function App() {
           useWeightsByType,
           pascaPklByStudent,
         });
-        const nextAcademicYears = normalized.academicYears;
-        const nextStudents = normalized.students.map((student) => ({
+        const incomingStudents = normalized.students.map((student) => ({
           ...student,
           academicYear:
             student.academicYear ||
-            nextAcademicYears[0] ||
+            normalized.academicYears[0] ||
             getCurrentAcademicYear(),
         }));
-        const nextSchoolInfo = {
-          ...normalized.schoolInfo,
-          logoUrl: resolveKopLogoUrl(normalized.schoolInfo.logoUrl),
+        const incomingState = {
+          ...normalized,
+          students: incomingStudents,
+          schoolInfo: {
+            ...normalized.schoolInfo,
+            logoUrl: resolveKopLogoUrl(normalized.schoolInfo.logoUrl),
+          },
+          noteDefaults: buildInitialNoteDefaults(normalized),
+          useWeightsByType: buildInitialWeightSettings(normalized),
         };
-        const nextItemsByType = normalized.itemsByType;
-        const nextGlobalSignatures = normalized.globalSignatures;
-        const nextPredicates = normalized.predicates;
-        const nextNoteDefaults = buildInitialNoteDefaults(normalized);
-        const nextUseWeightsByType = buildInitialWeightSettings(normalized);
-        const nextPascaPklByStudent = normalized.pascaPklByStudent;
+        const currentState = buildPersistedPayload();
+        const { state: mergedState, record } = mergeImportContribution(
+          currentState,
+          incomingState,
+          {
+            id: `import-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+            name: file.name,
+            importedAt: new Date().toISOString(),
+          }
+        );
+        const nextImportedFiles = [...importedFiles, record];
         const importedState = {
-          students: nextStudents,
-          itemsByType: nextItemsByType,
-          schoolInfo: nextSchoolInfo,
-          globalSignatures: nextGlobalSignatures,
-          predicates: nextPredicates,
-          noteDefaults: nextNoteDefaults,
-          academicYears: nextAcademicYears,
-          useWeightsByType: nextUseWeightsByType,
-          pascaPklByStudent: nextPascaPklByStudent,
+          ...mergedState,
+          importedFiles: nextImportedFiles,
         };
 
         if (!persistAll(importedState)) {
@@ -925,31 +937,36 @@ export default function App() {
         }
 
         skipNextAutoSaveRef.current = true;
-        setStudents(nextStudents);
-        setSelectedStudentId(nextStudents[0]?.id || "");
-        setItemsByType(nextItemsByType);
-        setSchoolInfo(nextSchoolInfo);
-        setGlobalSignatures(nextGlobalSignatures);
-        setPredicates(nextPredicates);
-        setNoteDefaults(nextNoteDefaults);
-        setAcademicYears(nextAcademicYears);
-        setUseWeightsByType(nextUseWeightsByType);
-        setPascaPklByStudent(nextPascaPklByStudent);
+        setStudents(importedState.students);
+        setSelectedStudentId((selectedId) =>
+          importedState.students.some((student) => student.id === selectedId)
+            ? selectedId
+            : importedState.students[0]?.id || ""
+        );
+        setItemsByType(importedState.itemsByType);
+        setSchoolInfo(importedState.schoolInfo);
+        setGlobalSignatures(importedState.globalSignatures);
+        setPredicates(importedState.predicates);
+        setNoteDefaults(importedState.noteDefaults);
+        setAcademicYears(importedState.academicYears);
+        setUseWeightsByType(importedState.useWeightsByType);
+        setPascaPklByStudent(importedState.pascaPklByStudent);
+        setImportedFiles(nextImportedFiles);
         setSearchStudent("");
         setStudentListSearch("");
         setClassFilter("ALL");
         setAcademicYearFilter("ALL");
         setSemesterFilter("ALL");
 
-        const itemCount = Object.values(nextItemsByType).reduce(
-          (total, items) => total + items.length,
+        const itemCount = Object.values(record.added.itemsByType).reduce(
+          (total, ids) => total + ids.length,
           0
         );
-        const signatureCount = Object.values(nextGlobalSignatures).filter(
+        const signatureCount = Object.values(incomingState.globalSignatures).filter(
           Boolean
         ).length;
         setPendingImportNotice(
-          `Backup diimpor: ${nextStudents.length} siswa, ${itemCount} mapel/komponen, ${Object.keys(nextPascaPklByStudent).length} data Pasca PKL, ${signatureCount} TTD global.`
+          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${signatureCount} TTD tersedia.`
         );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
@@ -966,6 +983,44 @@ export default function App() {
       notify("File backup gagal dibaca.");
     };
     reader.readAsText(file);
+  };
+
+  const handleRemoveImportedFile = (file) => {
+    if (
+      !window.confirm(
+        `Batalkan data yang ditambahkan oleh "${file.name}"? Entri yang sudah diubah setelah impor akan dipertahankan.`
+      )
+    ) {
+      return;
+    }
+
+    const nextState = removeImportContribution(buildPersistedPayload(), file.id);
+    if (!nextState) {
+      notify("Riwayat impor tidak ditemukan. Muat ulang aplikasi dan coba lagi.");
+      return;
+    }
+    if (!persistAll(nextState)) {
+      notify("Pembatalan gagal: data tidak dapat disimpan ke localStorage.");
+      return;
+    }
+
+    skipNextAutoSaveRef.current = true;
+    setStudents(nextState.students);
+    setSelectedStudentId((selectedId) =>
+      nextState.students.some((student) => student.id === selectedId)
+        ? selectedId
+        : nextState.students[0]?.id || ""
+    );
+    setItemsByType(nextState.itemsByType);
+    setSchoolInfo(nextState.schoolInfo);
+    setGlobalSignatures(nextState.globalSignatures);
+    setPredicates(nextState.predicates);
+    setNoteDefaults(nextState.noteDefaults);
+    setAcademicYears(nextState.academicYears);
+    setUseWeightsByType(nextState.useWeightsByType);
+    setPascaPklByStudent(nextState.pascaPklByStudent);
+    setImportedFiles(nextState.importedFiles);
+    notify(`Impor "${file.name}" dibatalkan.`);
   };
 
   const handleDownloadPdf = async () => {
@@ -1317,6 +1372,52 @@ export default function App() {
           tersinkron ke server atau perangkat lain. Gunakan <strong>Export JSON</strong> untuk
           backup/pindah perangkat dan <strong>Import JSON</strong> untuk memulihkan data.
         </aside>
+        {importedFiles.length > 0 && (
+          <section className="no-print mb-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+            <h2 className="mb-2 text-xs font-bold text-slate-800">
+              Riwayat file JSON diimpor
+            </h2>
+            <ul className="space-y-2">
+              {importedFiles.map((file) => {
+                const added = file.added || {};
+                const itemCount = Object.values(added.itemsByType || {}).reduce(
+                  (total, ids) => total + ids.length,
+                  0
+                );
+                const studentCount = (added.students || []).length;
+                const pascaCount = (added.pascaPklStudentIds || []).length;
+                return (
+                  <li
+                    key={file.id}
+                    className="flex flex-col gap-2 rounded-md border border-slate-100 px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="break-all text-xs font-semibold text-slate-800">
+                        {file.name || "File JSON"}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        {file.importedAt
+                          ? new Date(file.importedAt).toLocaleString("id-ID")
+                          : "Waktu impor tidak tersedia"}
+                        {" · "}
+                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} data Pasca PKL
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveImportedFile(file)}
+                      className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 sm:min-h-0"
+                      aria-label={`Hapus atau batalkan impor ${file.name || "file JSON"}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Hapus / Batalkan
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {pageView === "ranking" ? (
           <RankingPanel
             students={students}

@@ -2,7 +2,7 @@
 
 Aplikasi raport lokal berbasis React, Vite, Tailwind CSS, `localStorage`, dan `html2pdf.js`. Tidak memerlukan server atau database. TTD digital dapat digambar atau diunggah untuk wali kelas, kepala sekolah, dan koordinator Tahfidz. Keterangan kenaikan kelas/kelulusan ditampilkan pada semester 2.
 
-Data raport disimpan hanya di `localStorage` browser/perangkat yang digunakan dan tidak disinkronkan ke server atau perangkat lain. Gunakan **Export JSON** untuk backup atau pindah perangkat, kemudian **Import JSON** untuk memulihkan data.
+Data raport disimpan hanya di `localStorage` browser/perangkat yang digunakan dan tidak disinkronkan ke server atau perangkat lain. Gunakan **Export JSON** untuk backup atau pindah perangkat. Beberapa file dapat diimpor berturut-turut dan datanya digabungkan; riwayat kontribusi tiap file dapat dilihat dan dibatalkan tanpa menghapus entri dari impor lain. Entri yang sudah diedit setelah impor dipertahankan saat pembatalan.
 
 ## Menjalankan aplikasi
 
@@ -48,10 +48,11 @@ GitHub Pages hanya meng-host file aplikasi; data siswa tetap lokal pada browser/
 - Logo aplikasi dan favicon bersifat tetap; logo kop dokumen dapat diunggah/reset secara terpisah dari header dan favicon.
 - Kop sekolah, tanggal, nama/jabatan penandatangan, serta tampilan peringkat dapat disesuaikan.
 - TTD digital dapat digambar atau diunggah untuk wali kelas, kepala sekolah, dan koordinator Tahfidz.
+- Blok TTD Diniyah menampilkan Orang Tua/Wali, Wali Kelas, dan Kepala Sekolah; kolom Orang Tua/Wali tidak tampil pada jenis raport lainnya.
 - Ranking per kelas atau satu sekolah, per jenis raport atau gabungan; dapat difilter berdasarkan tahun ajaran/semester dan diunduh sebagai PDF A4.
 - Preview A4 langsung, unduh PDF, dan cetak.
 - PWA dengan ikon aplikasi tetap, tombol instalasi, panduan Add to Home Screen, dan cache aset lokal.
-- Simpan otomatis ke browser, tombol simpan manual, serta backup Export/Import JSON.
+- Simpan otomatis ke browser, tombol simpan manual, serta backup Export/Import JSON dengan penggabungan beberapa file dan riwayat pembatalan per file.
 
 Data tersimpan di browser yang digunakan dan tidak tersinkron ke perangkat lain. Gunakan Export JSON secara berkala sebagai backup.
 
@@ -76,6 +77,8 @@ sistem-input-raport/
     ├── data/
     │   └── defaultData.js
     └── utils/
+        ├── importBackup.js
+        ├── importHistory.js
         └── calculations.js
 └── public/
     ├── logo-app.png
