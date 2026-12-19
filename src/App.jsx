@@ -281,10 +281,10 @@ export default function App() {
     };
   }, []);
 
-  const persistAll = (nextState = {}) => {
+  const buildPersistedPayload = (nextState = {}) => {
     const signatures = nextState.globalSignatures ?? globalSignatures;
     const schoolSettings = nextState.schoolInfo ?? schoolInfo;
-    const payload = {
+    return {
       students: nextState.students ?? students,
       itemsByType: nextState.itemsByType ?? itemsByType,
       schoolInfo: withLegacySignatures(schoolSettings, signatures),
@@ -295,6 +295,10 @@ export default function App() {
       useWeightsByType: nextState.useWeightsByType ?? useWeightsByType,
       pascaPklByStudent: nextState.pascaPklByStudent ?? pascaPklByStudent,
     };
+  };
+
+  const persistAll = (nextState = {}) => {
+    const payload = buildPersistedPayload(nextState);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (err) {
@@ -849,15 +853,7 @@ export default function App() {
   const handleExportJson = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      students,
-      itemsByType,
-      schoolInfo: withLegacySignatures(schoolInfo, globalSignatures),
-      globalSignatures,
-      predicates,
-      noteDefaults,
-      academicYears,
-      useWeightsByType,
-      pascaPklByStudent,
+      ...buildPersistedPayload(),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
