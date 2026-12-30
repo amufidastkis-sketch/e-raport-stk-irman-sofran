@@ -261,6 +261,24 @@ export default function RaportPreview({
                 <p className="font-semibold underline">{schoolInfo.homeroomName}</p>
               </div>
             )}
+            {!isDiniyah && (
+              <div className="report-signature-signer px-2">
+                <div className="flex min-h-[2.5em] flex-col justify-end">
+                  <p>{displayDate}</p>
+                  <p className="mt-0.5">{schoolInfo.homeroomTitle}</p>
+                </div>
+                <div className="my-1 flex h-[84px] items-center justify-center">
+                  {schoolInfo.homeroomSignature && (
+                    <img
+                      src={schoolInfo.homeroomSignature}
+                      alt="TTD Wali Kelas"
+                      className="signature-image h-[100px] w-[220px] max-w-full object-contain mx-auto"
+                    />
+                  )}
+                </div>
+                <p className="font-semibold underline">{schoolInfo.homeroomName}</p>
+              </div>
+            )}
             <div className="report-signature-signer px-2">
               <div className="flex min-h-[2.5em] flex-col justify-end">
                 <p className="font-semibold whitespace-pre-line leading-tight">
@@ -280,24 +298,6 @@ export default function RaportPreview({
               {schoolInfo.principalNip && <p>NIP: {schoolInfo.principalNip}</p>}
               {schoolInfo.principalNuptk && <p>NUPTK: {schoolInfo.principalNuptk}</p>}
             </div>
-            {!isDiniyah && (
-              <div className="report-signature-signer px-2">
-                <div className="flex min-h-[2.5em] flex-col justify-end">
-                  <p>{displayDate}</p>
-                  <p className="mt-0.5">{schoolInfo.homeroomTitle}</p>
-                </div>
-                <div className="my-1 flex h-[84px] items-center justify-center">
-                  {schoolInfo.homeroomSignature && (
-                    <img
-                      src={schoolInfo.homeroomSignature}
-                      alt="TTD Wali Kelas"
-                      className="signature-image h-[100px] w-[220px] max-w-full object-contain mx-auto"
-                    />
-                  )}
-                </div>
-                <p className="font-semibold underline">{schoolInfo.homeroomName}</p>
-              </div>
-            )}
           </div>
         ) : (
           <div className="report-signature-block mt-3 flex justify-end text-[11px] leading-tight">
