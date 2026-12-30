@@ -1,4 +1,16 @@
-import { RAPORT_TYPES, DEFAULT_PREDICATES } from "../data/defaultData";
+import { RAPORT_TYPES, DEFAULT_PREDICATES } from "../data/defaultData.js";
+
+export function normalizeClassNameKey(className) {
+  const normalized = String(className || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:kelas[\s-]*)?(?:xii|12|dua[\s-]*belas)(?=$|[^a-z0-9]|[a-z])/, "xii")
+    .replace(/\s*\(\s*dua\s+belas\s*\)/, "")
+    .replace(/\s+/g, " ");
+  return normalized.replace(/[^a-z0-9]/g, "");
+}
 
 export function getPredicate(score, predicates = DEFAULT_PREDICATES) {
   const num = Number(score) || 0;
@@ -26,7 +38,10 @@ export function isGradeTwelve(className) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  return /\b(xii|12|dua belas)\b/.test(normalized);
+  return (
+    /\b(xii|12|dua\s+belas)\b/.test(normalized) ||
+    /^(?:kelas[\s-]*)?(?:xii|12)(?=[a-z])/.test(normalized.trim())
+  );
 }
 
 export function calculateRaportSummary(

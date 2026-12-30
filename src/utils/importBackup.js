@@ -6,6 +6,7 @@ import {
   RAPORT_TYPES,
   getCurrentAcademicYear,
 } from "../data/defaultData.js";
+import { isGradeTwelve } from "./calculations.js";
 
 const STORAGE_KEY = "sistem_input_raport_v1";
 
@@ -313,7 +314,19 @@ function normalizeStudents(value) {
     const nameField = findAlias(student, ["name", "nama", "studentName", "namaSiswa"]);
     const nisField = findAlias(student, ["nis", "noInduk", "nomorInduk"]);
     const nisnField = findAlias(student, ["nisn", "nationalStudentNumber"]);
-    const classField = findAlias(student, ["className", "class", "kelas", "rombel"]);
+    const classField = findAlias(student, [
+      "className",
+      "class",
+      "kelas",
+      "kelasName",
+      "grade",
+      "rombel",
+      "gradeName",
+      "gradeLevel",
+      "jenjang",
+      "tingkat",
+      "tingkatKelas",
+    ]);
     const yearField = findAlias(student, [
       "academicYear",
       "schoolYear",
@@ -602,8 +615,17 @@ function normalizeWeightSettings(source, itemsByType, fallback) {
 }
 
 function normalizeObjectives(value) {
-  if (!Array.isArray(value)) return value;
-  return value.map((objective, index) => {
+  const entries = Array.isArray(value)
+    ? value
+    : isRecord(value)
+    ? Object.entries(value).map(([id, objective]) =>
+        isRecord(objective) ? { ...objective, id: objective.id ?? id } : objective
+      )
+    : value == null
+    ? null
+    : [value];
+  if (!entries) return value;
+  return entries.map((objective, index) => {
     if (typeof objective === "string") {
       return {
         id: `pasca-pkl-objective-${index + 1}`,
@@ -634,7 +656,17 @@ function normalizePascaRecord(value) {
     studentName: ["studentName", "namaPesertaDidik", "namaSiswa"],
     nis: ["nis"],
     nisn: ["nisn"],
-    className: ["className", "kelas"],
+    className: [
+      "className",
+      "kelas",
+      "kelasName",
+      "grade",
+      "gradeName",
+      "gradeLevel",
+      "jenjang",
+      "tingkatKelas",
+    ],
+    leftSignature: ["leftSignature", "signatureKiri", "ttdKiri", "ttdGuruPembimbing"],
     programKeahlian: ["programKeahlian", "program"],
     concentrationKeahlian: ["concentrationKeahlian", "konsentrasiKeahlian"],
     pklPlace: ["pklPlace", "tempatPkl", "tempatPrakerin"],
@@ -648,10 +680,21 @@ function normalizePascaRecord(value) {
     leftSignName: ["leftSignName", "namaKiri"],
     rightSignTitle: ["rightSignTitle", "jabatanKanan"],
     rightSignName: ["rightSignName", "namaKanan"],
+    rightSignature: [
+      "rightSignature",
+      "signatureKanan",
+      "ttdKanan",
+      "ttdPembimbingDuniaKerja",
+    ],
   };
   Object.entries(fields).forEach(([field, aliases]) => {
     const imported = findAlias(value, aliases);
-    if (imported.found) result[field] = imported.value;
+    if (imported.found) {
+      result[field] =
+        field === "leftSignature" || field === "rightSignature"
+          ? normalizeSignatureValue(imported.value)
+          : imported.value;
+    }
   });
 
   const objectives = findAlias(value, [
@@ -660,6 +703,7 @@ function normalizePascaRecord(value) {
     "tujuanPembelajaran",
     "tujuanPkl",
     "tujuan",
+    "tp",
   ]);
   if (objectives.found) result.objectives = normalizeObjectives(objectives.value);
 
@@ -688,18 +732,34 @@ function normalizePascaData(source, students, fallback) {
 
   if (isRecord(field.value)) {
     const isSingleRecord = findAlias(field.value, [
+      "studentId",
+      "idSiswa",
       "objectives",
+      "learningObjectives",
       "tujuanPembelajaran",
+      "tujuanPkl",
+      "tujuan",
+      "tp",
       "studentName",
       "namaPesertaDidik",
       "finalEvaluation",
       "evaluasiAkhir",
     ]).found;
     if (isSingleRecord) {
+      const id = findAlias(field.value, ["studentId", "idSiswa", "id"]);
+      const name = findAlias(field.value, [
+        "studentName",
+        "namaSiswa",
+        "namaPesertaDidik",
+      ]);
       const student =
-        students.find((item) => /xii|12|dua belas/i.test(item.className)) ||
+        students.find((item) => String(item.id) === String(id.value)) ||
+        students.find(
+          (item) => name.found && normalizeKey(item.name) === normalizeKey(name.value)
+        ) ||
+        students.find((item) => isGradeTwelve(item.className)) ||
         students[0];
-      assign(String(field.value.studentId ?? student?.id ?? "pasca-pkl"), field.value);
+      assign(String(id.value ?? student?.id ?? "pasca-pkl"), field.value);
     } else {
       Object.entries(field.value).forEach(([key, value]) => {
         const student = students.find(
@@ -771,7 +831,10 @@ export function normalizeImportBackup(input, fallback = {}) {
   const source = unwrapBackup(input);
   const studentsField = findAlias(source, FIELD_ALIASES.students);
   const rawStudents =
-    studentsField.found
+    studentsField.found &&
+    studentsField.value != null &&
+    studentsField.value !== "" &&
+    !(isRecord(studentsField.value) && Object.keys(studentsField.value).length === 0)
       ? studentsField.value
       : hasRawStudentMap(source)
       ? source

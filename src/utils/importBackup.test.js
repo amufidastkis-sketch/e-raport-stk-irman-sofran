@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  DEFAULT_ACADEMIC_YEARS,
+  DEFAULT_PREDICATES,
+  DEFAULT_SCHOOL_INFO,
+  RAPORT_TYPES,
+} from "../data/defaultData.js";
+import { isGradeTwelve, normalizeClassNameKey } from "./calculations.js";
+import { normalizeImportBackup } from "./importBackup.js";
+import {
+  mergeImportContribution,
+  removeImportContribution,
+} from "./importHistory.js";
+
+function createCurrentState() {
+  return {
+    students: [],
+    itemsByType: Object.fromEntries(
+      Object.entries(RAPORT_TYPES).map(([type, config]) => [
+        type,
+        config.defaultItems.map((item) => ({ ...item })),
+      ])
+    ),
+    schoolInfo: { ...DEFAULT_SCHOOL_INFO },
+    globalSignatures: {},
+    predicates: DEFAULT_PREDICATES,
+    noteDefaults: {},
+    academicYears: DEFAULT_ACADEMIC_YEARS,
+    useWeightsByType: {},
+    pascaPklByStudent: {},
+    importedFiles: [],
+  };
+}
+
+function importBackup(current, backup, id) {
+  const normalized = normalizeImportBackup(backup, current);
+  const { state, record } = mergeImportContribution(current, normalized, {
+    id,
+    name: `${id}.json`,
+  });
+  return {
+    ...state,
+    importedFiles: [...current.importedFiles, record],
+  };
+}
+
+test("normalizes Kelas XII aliases without losing parallel-class identity", () => {
+  assert.equal(normalizeClassNameKey("Kelas XII TKJ-1"), "xiitkj1");
+  assert.equal(normalizeClassNameKey("12 TKJ 1"), "xiitkj1");
+  assert.equal(normalizeClassNameKey("XII (Dua Belas) TKJ 1"), "xiitkj1");
+  assert.equal(isGradeTwelve("Kelas XII-A"), true);
+  assert.equal(isGradeTwelve("12A"), true);
+  assert.equal(isGradeTwelve("XI TKJ-1"), false);
+});
+
+test("imports optional empty fields and Kelas XII grades, signatures, dates, and TP", () => {
+  const current = createCurrentState();
+  const normalized = normalizeImportBackup(
+    {
+      students: [
+        {
+          id: "s12",
+          name: "Santri XII",
+          className: "12A",
+          grades: { umum: { "Matematika XII": 87 } },
+        },
+      ],
+      itemsByType: {
+        umum: [{ id: "u12", name: "Matematika XII", kkm: 70 }],
+      },
+      schoolInfo: {
+        principalName: "Kepala Sekolah Baru",
+        cityDate: "Serang, 1 Januari 2027",
+      },
+      globalSignatures: { principal: "data:image/png;base64,signature" },
+      pascaPklByStudent: {
+        s12: {
+          studentId: "s12",
+          studentName: "Santri XII",
+          TP: { "tp-1": { tujuan: "Menerapkan kompetensi keahlian" } },
+          ttdKiri: { dataUrl: "data:image/png;base64,pasca" },
+        },
+      },
+      predicates: null,
+    },
+    current
+  );
+
+  assert.equal(normalized.students[0].grades.umum.u12, 87);
+  assert.equal(normalized.schoolInfo.principalName, "Kepala Sekolah Baru");
+  assert.equal(normalized.schoolInfo.cityDate, "Serang, 1 Januari 2027");
+  assert.equal(
+    normalized.globalSignatures.principal,
+    "data:image/png;base64,signature"
+  );
+  assert.equal(
+    normalized.pascaPklByStudent.s12.objectives[0].objective,
+    "Menerapkan kompetensi keahlian"
+  );
+  assert.equal(
+    normalized.pascaPklByStudent.s12.leftSignature,
+    "data:image/png;base64,pasca"
+  );
+
+  const emptyOptionals = normalizeImportBackup(
+    {
+      students: null,
+      itemsByType: {},
+      pascaPklByStudent: null,
+      schoolInfo: { principalName: "Kepala Sekolah Baru" },
+    },
+    current
+  );
+  assert.equal(emptyOptionals.provided.students, false);
+  assert.equal(emptyOptionals.students.length, 0);
+});
+
+test("maps a single Pasca PKL record to its matching student name", () => {
+  const normalized = normalizeImportBackup(
+    {
+      students: [
+        { id: "s12a", name: "Santri A", className: "XII-A" },
+        { id: "s12b", name: "Santri B", className: "XII-B" },
+      ],
+      pascaPklByStudent: {
+        studentName: "Santri B",
+        TP: { "tp-1": { nama: "Kompetensi praktik" } },
+      },
+    },
+    createCurrentState()
+  );
+
+  assert.deepEqual(Object.keys(normalized.pascaPklByStudent), ["s12b"]);
+  assert.equal(
+    normalized.pascaPklByStudent.s12b.objectives[0].objective,
+    "Kompetensi praktik"
+  );
+});
+
+test("merges three Kelas XII backups and removes only the selected import", () => {
+  let state = createCurrentState();
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          id: "s12a",
+          name: "Santri A",
+          className: "Kelas XII-A",
+          grades: { umum: { "Matematika A": 88 } },
+        },
+      ],
+      itemsByType: { umum: [{ id: "u12a", name: "Matematika A" }] },
+      pascaPklByStudent: {
+        s12a: { studentName: "Santri A", TP: ["TP A"] },
+      },
+    },
+    "import-a"
+  );
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          id: "s12a",
+          name: "Santri A",
+          className: "12A",
+          grades: { umum: { "Matematika A": 88 } },
+        },
+      ],
+    },
+    "import-a-duplicate"
+  );
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          id: "s12b",
+          name: "Santri B",
+          className: "XII-B",
+          grades: { diniyah: { Aqidah: 91 } },
+        },
+      ],
+      pascaPklByStudent: {
+        s12b: { studentName: "Santri B", TP: ["TP B"] },
+      },
+    },
+    "import-b"
+  );
+
+  assert.equal(state.importedFiles.length, 3);
+  assert.equal(state.students.length, 2);
+  assert.equal(state.pascaPklByStudent.s12a.objectives[0].objective, "TP A");
+  assert.equal(state.pascaPklByStudent.s12b.objectives[0].objective, "TP B");
+
+  state = removeImportContribution(state, "import-b");
+  assert.equal(state.students.length, 1);
+  assert.equal(state.students[0].id, "s12a");
+  assert.equal(state.pascaPklByStudent.s12b, undefined);
+  state = removeImportContribution(state, "import-a-duplicate");
+  assert.equal(state.students.length, 1);
+  state = removeImportContribution(state, "import-a");
+  assert.equal(state.students.length, 0);
+  assert.equal(state.pascaPklByStudent.s12a, undefined);
+});

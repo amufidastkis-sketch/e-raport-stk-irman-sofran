@@ -1,3 +1,5 @@
+import { normalizeClassNameKey } from "./calculations.js";
+
 const SETTINGS_FIELDS = [
   "schoolInfo",
   "globalSignatures",
@@ -85,8 +87,8 @@ function isSameStudent(left, right) {
         String(right.name || "").trim().toLowerCase();
   return (
     sameIdentity &&
-    String(left.className || "").trim().toLowerCase() ===
-      String(right.className || "").trim().toLowerCase() &&
+    normalizeClassNameKey(left.className) ===
+      normalizeClassNameKey(right.className) &&
     String(left.academicYear || "") === String(right.academicYear || "") &&
     String(left.semester || "") === String(right.semester || "")
   );
