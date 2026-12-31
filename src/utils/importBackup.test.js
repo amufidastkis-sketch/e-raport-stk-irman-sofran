@@ -138,7 +138,7 @@ test("maps a single Pasca PKL record to its matching student name", () => {
   );
 });
 
-test("validates and normalizes TKA and ijazah backup data", () => {
+test("validates and normalizes TKA, ijazah, and transcript backup data", () => {
   const normalized = normalizeImportBackup(
     {
       schoolInfo: {
@@ -186,6 +186,20 @@ test("validates and normalizes TKA and ijazah backup data", () => {
             nomorSurat: "SKL-001",
             statusKelulusan: "LULUS",
           },
+          transkripNilai: {
+            nomorTranskrip: "TR-001",
+            kurikulum: "k13",
+            daftarNilai: [
+              {
+                id: "tr-1",
+                tahunAjaran: "2025/2026",
+                semester: "Semester 1",
+                mataPelajaran: "Matematika",
+                nilai: 90,
+                predikat: "A",
+              },
+            ],
+          },
         },
       ],
     },
@@ -205,6 +219,16 @@ test("validates and normalizes TKA and ijazah backup data", () => {
   assert.equal(normalized.students[0].utsData.items[0].subject, "Matematika");
   assert.equal(normalized.students[0].uasData.items[0].score, "92");
   assert.equal(normalized.students[0].sklData.graduationStatus, "LULUS");
+  assert.equal(normalized.students[0].transcriptData.documentNumber, "TR-001");
+  assert.equal(normalized.students[0].transcriptData.curriculumVersion, "k13");
+  assert.equal(
+    normalized.students[0].transcriptData.items[0].academicYear,
+    "2025/2026"
+  );
+  assert.equal(
+    normalized.students[0].transcriptData.items[0].subject,
+    "Matematika"
+  );
   assert.equal(normalized.schoolInfo.curriculumVersion, "merdeka-2024");
   assert.throws(
     () =>
@@ -253,6 +277,10 @@ test("keeps homeroom signatures per imported student across 3+ files", () => {
           academicYear: "2026/2027",
           semester: "Semester 2",
           uasData: { items: [{ id: "uas", subject: "Bahasa", score: "90" }] },
+          transcriptData: {
+            documentNumber: "TR-B",
+            items: [{ id: "transcript-b", subject: "Fiqih", score: "88" }],
+          },
         },
       ],
       globalSignatures: { homeroom: "signature-class-b" },
@@ -278,6 +306,10 @@ test("keeps homeroom signatures per imported student across 3+ files", () => {
   assert.equal(state.students[0].signatureOverrides.homeroom, "signature-class-a");
   assert.equal(state.students[1].signatureOverrides.homeroom, "signature-class-b");
   assert.equal(state.students[1].uasData.items[0].score, "90");
+  assert.equal(
+    state.students[1].transcriptData.items[0].subject,
+    "Fiqih"
+  );
   assert.equal(state.students[0].sklData.graduationStatus, "LULUS");
 
   state = removeImportContribution(state, "signature-import-a");
@@ -290,7 +322,7 @@ test("keeps homeroom signatures per imported student across 3+ files", () => {
   assert.equal(state.students.length, 0);
 });
 
-test("merges TKA and ijazah data on existing students and undoes shared imports", () => {
+test("merges graduation documents on existing students and undoes shared imports", () => {
   let state = createCurrentState();
   state.students = [
     {
@@ -314,6 +346,10 @@ test("merges TKA and ijazah data on existing students and undoes shared imports"
       cityDate: "Serang, 1 Juni 2027",
     },
     ijazahData: { diplomaNumber: "IJ-001", graduationStatus: "LULUS" },
+    transcriptData: {
+      documentNumber: "TR-001",
+      items: [{ id: "row-1", subject: "Matematika", score: "91" }],
+    },
   };
   state = importBackup(state, { students: [sharedStudentData] }, "tka-import-a");
   state = importBackup(state, { students: [sharedStudentData] }, "tka-import-b");
@@ -337,12 +373,15 @@ test("merges TKA and ijazah data on existing students and undoes shared imports"
   assert.equal(state.importedFiles.length, 3);
   assert.equal(state.students[0].tkaReport.items[0].score, "88");
   assert.equal(state.importedFiles[0].added.ijazahDataUpdates[0], "s12");
+  assert.equal(state.importedFiles[0].added.transcriptDataUpdates[0], "s12");
 
   state = removeImportContribution(state, "tka-import-a");
   assert.equal(state.students[0].ijazahData.diplomaNumber, "IJ-001");
+  assert.equal(state.students[0].transcriptData.documentNumber, "TR-001");
   state = removeImportContribution(state, "tka-import-b");
   assert.equal(state.students[0].tkaReport, undefined);
   assert.equal(state.students[0].ijazahData, undefined);
+  assert.equal(state.students[0].transcriptData, undefined);
   assert.equal(state.students.length, 2);
 
   state = removeImportContribution(state, "tka-import-c");

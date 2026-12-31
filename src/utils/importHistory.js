@@ -11,6 +11,7 @@ const SETTINGS_FIELDS = [
 const STUDENT_DOCUMENT_FIELDS = [
   "tkaReport",
   "ijazahData",
+  "transcriptData",
   "utsData",
   "uasData",
   "sklData",
@@ -238,8 +239,8 @@ export function mergeImportContribution(current, incoming, metadata) {
     if (!existingStudent) {
       addedStudents.push(mappedStudent);
     } else if (provided.students) {
-      const currentStudent = studentUpdates.get(id) || existingStudent;
       STUDENT_DOCUMENT_FIELDS.forEach((field) => {
+        const currentStudent = studentUpdates.get(id) || existingStudent;
         if (!Object.prototype.hasOwnProperty.call(mappedStudent, field)) return;
         const incomingValue = mappedStudent[field];
         if (incomingValue == null) return;
@@ -397,6 +398,9 @@ export function mergeImportContribution(current, incoming, metadata) {
         .map((change) => change.studentId),
       ijazahDataUpdates: studentFieldChanges
         .filter((change) => change.field === "ijazahData")
+        .map((change) => change.studentId),
+      transcriptDataUpdates: studentFieldChanges
+        .filter((change) => change.field === "transcriptData")
         .map((change) => change.studentId),
       utsDataUpdates: studentFieldChanges
         .filter((change) => change.field === "utsData")

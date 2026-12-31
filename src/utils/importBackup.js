@@ -411,6 +411,13 @@ function normalizeDocumentItems(value, label) {
     const score = findAlias(entry, ["score", "nilai", "skor"]);
     const predicate = findAlias(entry, ["predicate", "predikat"]);
     const description = findAlias(entry, ["description", "keterangan", "deskripsi"]);
+    const academicYear = findAlias(entry, [
+      "academicYear",
+      "schoolYear",
+      "tahunAjaran",
+      "tahunPelajaran",
+    ]);
+    const semester = findAlias(entry, ["semester", "term", "periode"]);
     return {
       ...entry,
       id,
@@ -418,6 +425,17 @@ function normalizeDocumentItems(value, label) {
       score: normalizeReportText(score.value, `Nilai ${label}`),
       predicate: normalizeReportText(predicate.value, `Predikat ${label}`),
       description: normalizeReportText(description.value, `Keterangan ${label}`),
+      ...(academicYear.found
+        ? {
+            academicYear: normalizeReportText(
+              academicYear.value,
+              `Tahun ajaran ${label}`
+            ),
+          }
+        : {}),
+      ...(semester.found
+        ? { semester: normalizeReportText(semester.value, `Semester ${label}`) }
+        : {}),
     };
   });
 }
@@ -428,7 +446,7 @@ function normalizeAcademicDocument(value, label) {
   }
   const result = { ...value };
   [
-    ["items", ["items", "results", "daftarNilai", "komponen"]],
+    ["items", ["items", "rows", "results", "daftarNilai", "komponen", "nilaiTranskrip"]],
     ["note", ["note", "catatan"]],
     ["cityDate", ["cityDate", "tanggal", "tanggalTandaTangan"]],
     ["academicYear", ["academicYear", "tahunAjaran", "tahunPelajaran"]],
@@ -443,6 +461,49 @@ function normalizeAcademicDocument(value, label) {
         ? normalizeDocumentItems(imported.value, label)
         : normalizeReportText(imported.value, `${field} ${label}`);
   });
+  return result;
+}
+
+function normalizeTranscriptData(value) {
+  const result = normalizeAcademicDocument(value, "Transkrip Nilai");
+  const fields = {
+    documentNumber: ["documentNumber", "nomorTranskrip", "noTranskrip"],
+    studentName: ["studentName", "namaPesertaDidik", "namaSiswa"],
+    birthPlace: ["birthPlace", "tempatLahir"],
+    birthDate: ["birthDate", "tanggalLahir"],
+    nis: ["nis"],
+    nisn: ["nisn"],
+    className: ["className", "kelas"],
+    program: ["program", "jurusan", "programKeahlian"],
+    curriculumVersion: [
+      "curriculumVersion",
+      "kurikulumVersion",
+      "versiKurikulum",
+      "kurikulum",
+    ],
+    customCurriculumVersion: ["customCurriculumVersion", "kurikulumKustom"],
+  };
+  Object.entries(fields).forEach(([field, aliases]) => {
+    const imported = findAlias(value, aliases);
+    if (imported.found) {
+      result[field] = normalizeReportText(
+        imported.value,
+        `Isian transkrip ${field}`
+      );
+    }
+  });
+  const items = findAlias(value, [
+    "items",
+    "rows",
+    "results",
+    "daftarNilai",
+    "komponen",
+    "nilaiTranskrip",
+    "transcriptGrades",
+  ]);
+  if (items.found) {
+    result.items = normalizeDocumentItems(items.value, "Transkrip Nilai");
+  }
   return result;
 }
 
@@ -552,6 +613,18 @@ function normalizeStudents(value) {
         );
       }
     });
+    const transcriptData = findAlias(student, [
+      "transcriptData",
+      "dataTranskrip",
+      "transkripNilai",
+      "nilaiTranskrip",
+      "transcript",
+    ]);
+    if (transcriptData.found && transcriptData.value != null) {
+      normalizedStudent.transcriptData = normalizeTranscriptData(
+        transcriptData.value
+      );
+    }
     return normalizedStudent;
   });
 }

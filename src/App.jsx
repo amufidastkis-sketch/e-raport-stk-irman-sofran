@@ -45,6 +45,7 @@ import IdentityPreview from "./components/IdentityPreview";
 import TkaPage from "./components/TkaPage";
 import IjazahPage from "./components/IjazahPage";
 import SchoolRecordPage from "./components/SchoolRecordPage";
+import TranscriptPage from "./components/TranscriptPage";
 
 const STORAGE_KEY = "sistem_input_raport_v1";
 const DEFAULT_KOP_LOGO_URL = `${import.meta.env.BASE_URL}logo-kop-default.png`;
@@ -999,8 +1000,9 @@ export default function App() {
           ...record.added.uasDataUpdates,
           ...record.added.sklDataUpdates,
         ].length;
+        const transcriptCount = record.added.transcriptDataUpdates.length;
         setPendingImportNotice(
-          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${schoolDocumentCount} dokumen UTS/UAS/SKL, ${signatureCount} TTD tersedia.`
+          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${transcriptCount} transkrip nilai, ${schoolDocumentCount} dokumen UTS/UAS/SKL, ${signatureCount} TTD tersedia.`
         );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
@@ -1066,6 +1068,7 @@ export default function App() {
     const identityOnly = pageView === "identity";
     const isTkaView = pageView === "tka";
     const isIjazahView = pageView === "ijazah";
+    const isTranscriptView = pageView === "transcript";
     const isSchoolRecordView = ["uts", "uas", "skl"].includes(pageView);
     const isRaportView = pageView === "editor";
     const isPascaPklReport =
@@ -1079,6 +1082,8 @@ export default function App() {
         ? "tka-paper"
         : isIjazahView
         ? "ijazah-document"
+        : isTranscriptView
+        ? "transcript-paper"
         : isSchoolRecordView
         ? `${pageView}-paper`
         : includeIdentity
@@ -1102,6 +1107,8 @@ export default function App() {
         ? "Hasil TKA"
         : isIjazahView
         ? "Ijazah"
+        : isTranscriptView
+        ? "Transkrip Nilai"
         : isSchoolRecordView
         ? { uts: "UTS", uas: "UAS", skl: "SKL" }[pageView]
         : isPascaPklReport
@@ -1117,6 +1124,8 @@ export default function App() {
         ? `Laporan_TKA_${safeName}.pdf`
         : isIjazahView
         ? `Ijazah_${safeName}.pdf`
+        : isTranscriptView
+        ? `Transkrip_Nilai_${safeName}.pdf`
         : isSchoolRecordView
         ? `${documentType}_${safeName}.pdf`
         : `${includeIdentity ? "Identitas_Raport" : "Raport"}_${safeType}_${safeName}.pdf`;
@@ -1184,7 +1193,7 @@ export default function App() {
           }
 
           const paperSelector =
-            "#identity-paper, #raport-paper, #pasca-pkl-paper, #tka-paper, #ijazah-front-paper, #ijazah-back-paper, #uts-paper, #uas-paper, #skl-paper";
+            "#identity-paper, #raport-paper, #pasca-pkl-paper, #tka-paper, #ijazah-front-paper, #ijazah-back-paper, #transcript-paper, #uts-paper, #uas-paper, #skl-paper";
           const papers = [];
           if (exportRoot.matches(paperSelector)) {
             papers.push(exportRoot);
@@ -1307,7 +1316,7 @@ export default function App() {
                 E-Raport STK Irman Sofran
               </h1>
               <p className="text-[11px] text-slate-400">
-                Umum &amp; Kejuruan · Diniyah · Tahfidz · TKA · Ijazah · Ranking Kelas &amp; Sekolah
+                Umum &amp; Kejuruan · Diniyah · Tahfidz · TKA · Ijazah · Transkrip · Ranking Kelas &amp; Sekolah
               </p>
             </div>
           </div>
@@ -1361,6 +1370,18 @@ export default function App() {
             >
               <IdCard className="w-3.5 h-3.5" />
               Ijazah
+            </button>
+            <button
+              type="button"
+              onClick={() => setPageView("transcript")}
+              className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-xs font-semibold leading-tight transition sm:flex-none sm:px-3 sm:py-1.5 ${
+                pageView === "transcript"
+                  ? "bg-teal-300 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Transkrip Nilai
             </button>
             {[
               ["uts", "UTS"],
@@ -1439,7 +1460,7 @@ export default function App() {
               className="hidden"
             />
 
-            {["editor", "identity", "tka", "ijazah", "uts", "uas", "skl"].includes(pageView) && (
+            {["editor", "identity", "tka", "ijazah", "transcript", "uts", "uas", "skl"].includes(pageView) && (
               <>
                 <button
                   type="button"
@@ -1456,6 +1477,8 @@ export default function App() {
                     ? "Download PDF TKA"
                     : pageView === "ijazah"
                     ? "Download PDF Ijazah"
+                    : pageView === "transcript"
+                    ? "Download PDF Transkrip"
                     : pageView === "uts"
                     ? "Download PDF UTS"
                     : pageView === "uas"
@@ -1543,6 +1566,7 @@ export default function App() {
                   ...(added.uasDataUpdates || []),
                   ...(added.sklDataUpdates || []),
                 ].length;
+                const transcriptCount = (added.transcriptDataUpdates || []).length;
                 return (
                   <li
                     key={file.id}
@@ -1557,7 +1581,7 @@ export default function App() {
                           ? new Date(file.importedAt).toLocaleString("id-ID")
                           : "Waktu impor tidak tersedia"}
                         {" · "}
-                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah · {schoolDocumentCount} UTS/UAS/SKL
+                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah · {transcriptCount} transkrip · {schoolDocumentCount} UTS/UAS/SKL
                       </p>
                     </div>
                     <button
@@ -1608,6 +1632,18 @@ export default function App() {
             activeStudent={activeStudent}
             schoolInfo={globalPrincipalSchoolInfo}
             globalSignature={globalSignatures.principal}
+            onSelectStudent={setSelectedStudentId}
+            onUpdateStudentData={updateStudentByIdField}
+            onSchoolInfoChange={(field, value) =>
+              setSchoolInfo((previous) => ({ ...previous, [field]: value }))
+            }
+            onSignatureChange={(value) => updateGlobalSignature("principal", value)}
+          />
+        ) : pageView === "transcript" ? (
+          <TranscriptPage
+            students={students}
+            activeStudent={activeStudent}
+            schoolInfo={globalPrincipalSchoolInfo}
             onSelectStudent={setSelectedStudentId}
             onUpdateStudentData={updateStudentByIdField}
             onSchoolInfoChange={(field, value) =>

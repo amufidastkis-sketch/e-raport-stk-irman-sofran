@@ -40,7 +40,7 @@ GitHub Pages hanya meng-host file aplikasi; data siswa tetap lokal pada browser/
 - Tiga lembar raport terpisah: Umum & Kejuruan, Diniyah, dan Tahfidz.
 - Lembar Identitas Siswa A4, foto siswa, dan opsi menyertakan identitas sebelum raport.
 - Laporan Hasil TKA dan Ijazah Kelas XII pada lembar terpisah, dengan input per siswa, preview A4, PDF/cetak, serta TTD Kepala Sekolah global.
-- Ijazah depan-belakang dengan kurikulum dan daftar nilai yang dapat disunting; dokumen UTS, UAS, dan SKL sementara juga tersedia pada lembar/PDF terpisah.
+- Ijazah depan-belakang dengan pilihan K13/Merdeka dan daftar nilai yang dapat disunting; Transkrip Nilai memiliki lembar, data, serta daftar nilai tersendiri; dokumen UTS, UAS, dan SKL sementara tersedia pada lembar/PDF terpisah.
 - Pilihan versi kurikulum, termasuk Kurikulum Merdeka sesuai Permendikdasmen No. 13 Tahun 2025 yang mengubah Permendikbudristek No. 12 Tahun 2024, versi sebelumnya, dan opsi kustom. [Peraturan resmi](https://peraturan.go.id/id/permendikdasmen-no-13-tahun-2025).
 - Pengelolaan siswa dan filter nama/NIS/NISN, kelas, tahun ajaran, serta semester. Opsi tahun ajaran mengikuti kalender perangkat dan tetap dapat dipilih manual atau ditambah.
 - Pilihan semester 1/2 dan keputusan kenaikan kelas yang hanya tampil di semester 2; siswa kelas XII mendapat keputusan awal **LULUS**.
@@ -55,7 +55,7 @@ GitHub Pages hanya meng-host file aplikasi; data siswa tetap lokal pada browser/
 - Ranking per kelas atau satu sekolah, per jenis raport atau gabungan; dapat difilter berdasarkan tahun ajaran/semester dan diunduh sebagai PDF A4.
 - Preview A4 langsung, unduh PDF, dan cetak.
 - PWA dengan ikon aplikasi tetap, tombol instalasi, panduan Add to Home Screen, dan cache aset lokal.
-- Simpan otomatis ke browser, tombol simpan manual, serta backup Export/Import JSON yang mencakup data TKA, Ijazah, Pasca PKL, dan versi kurikulum. File diimpor bertahap, digabungkan, dan dapat dibatalkan per file; entri yang diedit setelah impor tetap dipertahankan.
+- Simpan otomatis ke browser, tombol simpan manual, serta backup Export/Import JSON yang mencakup data TKA, Ijazah, Transkrip Nilai, UTS, UAS, SKL, Pasca PKL, dan versi kurikulum. File diimpor bertahap, digabungkan, dan dapat dibatalkan per file; entri yang diedit setelah impor tetap dipertahankan.
 - Tanda tangan Wali Kelas pada data siswa hasil impor dipertahankan sebagai override per siswa, sehingga backup dari kelas berbeda tidak saling menimpa.
 
 Data tersimpan di browser yang digunakan dan tidak tersinkron ke perangkat lain. Gunakan Export JSON secara berkala sebagai backup.
