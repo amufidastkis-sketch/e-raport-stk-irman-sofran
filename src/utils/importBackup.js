@@ -362,6 +362,16 @@ function normalizeIjazahData(value) {
     graduationStatus: ["graduationStatus", "statusKelulusan", "statusLulus"],
     issuePlace: ["issuePlace", "tempatTerbit", "tempatPenetapan"],
     issueDate: ["issueDate", "tanggalTerbit", "tanggalPenetapan"],
+    curriculumVersion: [
+      "curriculumVersion",
+      "kurikulumVersion",
+      "versiKurikulum",
+      "kurikulum",
+    ],
+    customCurriculumVersion: [
+      "customCurriculumVersion",
+      "kurikulumKustom",
+    ],
   };
   const result = { ...value };
   Object.entries(fields).forEach(([field, aliases]) => {
@@ -369,6 +379,69 @@ function normalizeIjazahData(value) {
     if (imported.found) {
       result[field] = normalizeReportText(imported.value, `Isian ijazah ${field}`);
     }
+  });
+  const grades = findAlias(value, ["grades", "nilai", "daftarNilai", "gradeRows"]);
+  if (grades.found) {
+    result.grades = normalizeDocumentItems(grades.value, "Ijazah");
+  }
+  return result;
+}
+
+function normalizeDocumentItems(value, label) {
+  let entries = value;
+  if (isRecord(entries)) {
+    entries = Object.entries(entries).map(([id, item]) =>
+      isRecord(item) ? { ...item, id: item.id ?? id } : item
+    );
+  }
+  if (!Array.isArray(entries)) {
+    throw new Error(`Daftar nilai ${label} pada backup tidak valid.`);
+  }
+  const seenIds = new Set();
+  return entries.map((entry, index) => {
+    if (!isRecord(entry)) {
+      throw new Error(`Baris nilai ${label} pada backup tidak valid.`);
+    }
+    const idField = findAlias(entry, ["id", "itemId"]);
+    let id = normalizeReportText(idField.value ?? `${label.toLowerCase()}-${index + 1}`, `ID nilai ${label}`);
+    if (!id) id = `${label.toLowerCase()}-${index + 1}`;
+    if (seenIds.has(id)) id = `${id}-${index + 1}`;
+    seenIds.add(id);
+    const subject = findAlias(entry, ["subject", "name", "mataPelajaran", "mapel"]);
+    const score = findAlias(entry, ["score", "nilai", "skor"]);
+    const predicate = findAlias(entry, ["predicate", "predikat"]);
+    const description = findAlias(entry, ["description", "keterangan", "deskripsi"]);
+    return {
+      ...entry,
+      id,
+      subject: normalizeReportText(subject.value, `Mata pelajaran ${label}`),
+      score: normalizeReportText(score.value, `Nilai ${label}`),
+      predicate: normalizeReportText(predicate.value, `Predikat ${label}`),
+      description: normalizeReportText(description.value, `Keterangan ${label}`),
+    };
+  });
+}
+
+function normalizeAcademicDocument(value, label) {
+  if (!isRecord(value)) {
+    throw new Error(`Data ${label} pada backup tidak valid.`);
+  }
+  const result = { ...value };
+  [
+    ["items", ["items", "results", "daftarNilai", "komponen"]],
+    ["note", ["note", "catatan"]],
+    ["cityDate", ["cityDate", "tanggal", "tanggalTandaTangan"]],
+    ["academicYear", ["academicYear", "tahunAjaran", "tahunPelajaran"]],
+    ["examPeriod", ["examPeriod", "periode", "semester"]],
+    ["graduationStatus", ["graduationStatus", "statusKelulusan", "statusLulus"]],
+    ["documentNumber", ["documentNumber", "nomorSurat", "noSurat"]],
+  ].forEach(([field, aliases]) => {
+    const imported = findAlias(value, aliases);
+    if (!imported.found) return;
+    result[field] =
+      field === "items"
+        ? normalizeDocumentItems(imported.value, label)
+        : normalizeReportText(imported.value, `${field} ${label}`);
   });
   return result;
 }
@@ -466,6 +539,19 @@ function normalizeStudents(value) {
     if (ijazahData.found && ijazahData.value != null) {
       normalizedStudent.ijazahData = normalizeIjazahData(ijazahData.value);
     }
+    [
+      ["utsData", ["utsData", "dataUts", "laporanUts"]],
+      ["uasData", ["uasData", "dataUas", "laporanUas"]],
+      ["sklData", ["sklData", "dataSkl", "suratKeteranganLulus"]],
+    ].forEach(([field, aliases]) => {
+      const document = findAlias(student, aliases);
+      if (document.found && document.value != null) {
+        normalizedStudent[field] = normalizeAcademicDocument(
+          document.value,
+          field.replace("Data", "").toUpperCase()
+        );
+      }
+    });
     return normalizedStudent;
   });
 }

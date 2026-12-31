@@ -44,6 +44,7 @@ import SignaturePad from "./components/SignaturePad";
 import IdentityPreview from "./components/IdentityPreview";
 import TkaPage from "./components/TkaPage";
 import IjazahPage from "./components/IjazahPage";
+import SchoolRecordPage from "./components/SchoolRecordPage";
 
 const STORAGE_KEY = "sistem_input_raport_v1";
 const DEFAULT_KOP_LOGO_URL = `${import.meta.env.BASE_URL}logo-kop-default.png`;
@@ -993,8 +994,13 @@ export default function App() {
         ).length;
         const tkaCount = record.added.tkaReportUpdates.length;
         const ijazahCount = record.added.ijazahDataUpdates.length;
+        const schoolDocumentCount = [
+          ...record.added.utsDataUpdates,
+          ...record.added.uasDataUpdates,
+          ...record.added.sklDataUpdates,
+        ].length;
         setPendingImportNotice(
-          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${signatureCount} TTD tersedia.`
+          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${schoolDocumentCount} dokumen UTS/UAS/SKL, ${signatureCount} TTD tersedia.`
         );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
@@ -1060,6 +1066,7 @@ export default function App() {
     const identityOnly = pageView === "identity";
     const isTkaView = pageView === "tka";
     const isIjazahView = pageView === "ijazah";
+    const isSchoolRecordView = ["uts", "uas", "skl"].includes(pageView);
     const isRaportView = pageView === "editor";
     const isPascaPklReport =
       isRaportView && reportMode === "pasca-pkl" && isPascaPklEligible;
@@ -1071,7 +1078,9 @@ export default function App() {
         : isTkaView
         ? "tka-paper"
         : isIjazahView
-        ? "ijazah-paper"
+        ? "ijazah-document"
+        : isSchoolRecordView
+        ? `${pageView}-paper`
         : includeIdentity
         ? "print-documents"
         : isPascaPklReport
@@ -1093,6 +1102,8 @@ export default function App() {
         ? "Hasil TKA"
         : isIjazahView
         ? "Ijazah"
+        : isSchoolRecordView
+        ? { uts: "UTS", uas: "UAS", skl: "SKL" }[pageView]
         : isPascaPklReport
         ? "Pasca PKL"
         : RAPORT_TYPES[activeType].shortLabel;
@@ -1106,7 +1117,20 @@ export default function App() {
         ? `Laporan_TKA_${safeName}.pdf`
         : isIjazahView
         ? `Ijazah_${safeName}.pdf`
+        : isSchoolRecordView
+        ? `${documentType}_${safeName}.pdf`
         : `${includeIdentity ? "Identitas_Raport" : "Raport"}_${safeType}_${safeName}.pdf`;
+
+      const pdfElement = isIjazahView ? element.cloneNode(true) : element;
+      if (isIjazahView) {
+        const backPaper = pdfElement.querySelector("#ijazah-back-paper");
+        if (!backPaper) {
+          throw new Error("Halaman belakang ijazah tidak ditemukan.");
+        }
+        backPaper.classList.remove("page-break-before");
+        backPaper.style.removeProperty("break-before");
+        backPaper.style.removeProperty("page-break-before");
+      }
 
       const opt = {
         margin: 0,
@@ -1114,6 +1138,7 @@ export default function App() {
         image: { type: "jpeg", quality: 0.98 },
         pagebreak: {
           mode: ["css", "legacy"],
+          before: [".page-break-before"],
           avoid: [
             ".report-signature-block",
             ".report-signature-signer",
@@ -1136,7 +1161,7 @@ export default function App() {
 
       await html2pdf()
         .set(opt)
-        .from(element)
+        .from(pdfElement)
         .toContainer()
         .then(function preparePdfContainer() {
           const container = this.prop.container;
@@ -1159,7 +1184,7 @@ export default function App() {
           }
 
           const paperSelector =
-            "#identity-paper, #raport-paper, #pasca-pkl-paper, #tka-paper, #ijazah-paper";
+            "#identity-paper, #raport-paper, #pasca-pkl-paper, #tka-paper, #ijazah-front-paper, #ijazah-back-paper, #uts-paper, #uas-paper, #skl-paper";
           const papers = [];
           if (exportRoot.matches(paperSelector)) {
             papers.push(exportRoot);
@@ -1169,6 +1194,30 @@ export default function App() {
             paper.style.setProperty("min-height", "0", "important");
             paper.style.setProperty("height", "auto", "important");
           });
+
+          if (isIjazahView) {
+            const frontPaper = exportRoot.querySelector("#ijazah-front-paper");
+            const backPaper = exportRoot.querySelector("#ijazah-back-paper");
+            if (!frontPaper || !backPaper) {
+              throw new Error("Halaman depan atau belakang ijazah tidak ditemukan.");
+            }
+
+            const pageHeight = this.prop.pageSize.inner.px.height;
+            const containerTop = container.getBoundingClientRect().top;
+            const backTop = backPaper.getBoundingClientRect().top - containerTop;
+            const remainder = backTop % pageHeight;
+            const pageBreakHeight =
+              remainder < 0.5 || pageHeight - remainder < 0.5
+                ? 0
+                : pageHeight - remainder;
+            if (pageBreakHeight > 0) {
+              const pageBreak = container.ownerDocument.createElement("div");
+              pageBreak.setAttribute("aria-hidden", "true");
+              pageBreak.style.height = `${pageBreakHeight}px`;
+              pageBreak.style.width = "100%";
+              backPaper.parentNode.insertBefore(pageBreak, backPaper);
+            }
+          }
 
           if (includeIdentity) {
             const identityPaper = exportRoot.querySelector("#identity-paper");
@@ -1313,6 +1362,25 @@ export default function App() {
               <IdCard className="w-3.5 h-3.5" />
               Ijazah
             </button>
+            {[
+              ["uts", "UTS"],
+              ["uas", "UAS"],
+              ["skl", "SKL"],
+            ].map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => setPageView(view)}
+                className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-xs font-semibold leading-tight transition sm:flex-none sm:px-3 sm:py-1.5 ${
+                  pageView === view
+                    ? "bg-cyan-300 text-slate-950"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
             <button
               type="button"
               onClick={() => setPageView("ranking")}
@@ -1371,7 +1439,7 @@ export default function App() {
               className="hidden"
             />
 
-            {["editor", "identity", "tka", "ijazah"].includes(pageView) && (
+            {["editor", "identity", "tka", "ijazah", "uts", "uas", "skl"].includes(pageView) && (
               <>
                 <button
                   type="button"
@@ -1388,6 +1456,12 @@ export default function App() {
                     ? "Download PDF TKA"
                     : pageView === "ijazah"
                     ? "Download PDF Ijazah"
+                    : pageView === "uts"
+                    ? "Download PDF UTS"
+                    : pageView === "uas"
+                    ? "Download PDF UAS"
+                    : pageView === "skl"
+                    ? "Download PDF SKL"
                     : "Download PDF Raport"}
                 </button>
                 <button
@@ -1464,6 +1538,11 @@ export default function App() {
                 const pascaCount = (added.pascaPklStudentIds || []).length;
                 const tkaCount = (added.tkaReportUpdates || []).length;
                 const ijazahCount = (added.ijazahDataUpdates || []).length;
+                const schoolDocumentCount = [
+                  ...(added.utsDataUpdates || []),
+                  ...(added.uasDataUpdates || []),
+                  ...(added.sklDataUpdates || []),
+                ].length;
                 return (
                   <li
                     key={file.id}
@@ -1478,7 +1557,7 @@ export default function App() {
                           ? new Date(file.importedAt).toLocaleString("id-ID")
                           : "Waktu impor tidak tersedia"}
                         {" · "}
-                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah
+                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah · {schoolDocumentCount} UTS/UAS/SKL
                       </p>
                     </div>
                     <button
@@ -1529,6 +1608,19 @@ export default function App() {
             activeStudent={activeStudent}
             schoolInfo={globalPrincipalSchoolInfo}
             globalSignature={globalSignatures.principal}
+            onSelectStudent={setSelectedStudentId}
+            onUpdateStudentData={updateStudentByIdField}
+            onSchoolInfoChange={(field, value) =>
+              setSchoolInfo((previous) => ({ ...previous, [field]: value }))
+            }
+            onSignatureChange={(value) => updateGlobalSignature("principal", value)}
+          />
+        ) : ["uts", "uas", "skl"].includes(pageView) ? (
+          <SchoolRecordPage
+            documentType={pageView}
+            students={students}
+            activeStudent={activeStudent}
+            schoolInfo={globalPrincipalSchoolInfo}
             onSelectStudent={setSelectedStudentId}
             onUpdateStudentData={updateStudentByIdField}
             onSchoolInfoChange={(field, value) =>
