@@ -64,6 +64,20 @@ export const RAPORT_TYPES = {
   },
 };
 
+export const CURRICULUM_VERSIONS = [
+  {
+    id: "merdeka-2025",
+    label: "Kurikulum Merdeka — penyesuaian Permendikdasmen No. 13 Tahun 2025",
+  },
+  {
+    id: "merdeka-2024",
+    label: "Kurikulum Merdeka — Permendikbudristek No. 12 Tahun 2024",
+  },
+  { id: "k13", label: "Kurikulum 2013 (K13)" },
+  { id: "ktsp-2006", label: "KTSP 2006" },
+  { id: "custom", label: "Lainnya / disesuaikan satuan pendidikan" },
+];
+
 export const DEFAULT_SCHOOL_INFO = {
   schoolName: "SEKOLAH TAHFIDZ KEJURUAN",
   schoolSubName: "IRMAN SOFRAN",
@@ -72,6 +86,8 @@ export const DEFAULT_SCHOOL_INFO = {
   cityDate: "Serang, 21 Juni 2026",
   tahfidzDate: "Serang, 20 Desember 2025",
   includeIdentityPage: false,
+  curriculumVersion: "merdeka-2025",
+  customCurriculumVersion: "",
   parentLabel: "Orang Tua / Wali",
   parentPlaceholder: "..........................................",
   homeroomTitle: "Wali Kelas",

@@ -138,6 +138,161 @@ test("maps a single Pasca PKL record to its matching student name", () => {
   );
 });
 
+test("validates and normalizes TKA and ijazah backup data", () => {
+  const normalized = normalizeImportBackup(
+    {
+      schoolInfo: {
+        curriculumVersion: "merdeka-2024",
+        customCurriculumVersion: "",
+      },
+      students: [
+        {
+          id: "s12",
+          name: "Santri XII",
+          className: "XII-A",
+          tkaReport: {
+            items: [
+              {
+                id: "tka-1",
+                subject: "Matematika",
+                score: 88,
+                predikat: "Baik",
+                keterangan: "Memenuhi capaian",
+              },
+            ],
+            catatan: "Tingkatkan latihan",
+            cityDate: "Serang, 1 Juni 2027",
+          },
+          ijazahData: {
+            nomorIjazah: "IJ-001",
+            namaPesertaDidik: "Santri XII",
+            statusKelulusan: "LULUS",
+          },
+        },
+      ],
+    },
+    createCurrentState()
+  );
+
+  assert.equal(normalized.students[0].tkaReport.items[0].score, "88");
+  assert.equal(normalized.students[0].tkaReport.items[0].predicate, "Baik");
+  assert.equal(
+    normalized.students[0].tkaReport.items[0].description,
+    "Memenuhi capaian"
+  );
+  assert.equal(normalized.students[0].ijazahData.diplomaNumber, "IJ-001");
+  assert.equal(normalized.students[0].ijazahData.graduationStatus, "LULUS");
+  assert.equal(normalized.schoolInfo.curriculumVersion, "merdeka-2024");
+  assert.throws(
+    () =>
+      normalizeImportBackup(
+        {
+          students: [
+            {
+              id: "bad",
+              name: "Data Tidak Valid",
+              tkaReport: { items: "bukan daftar komponen" },
+            },
+          ],
+        },
+        createCurrentState()
+      ),
+    /Daftar komponen TKA/
+  );
+});
+
+test("merges TKA and ijazah data on existing students and undoes shared imports", () => {
+  let state = createCurrentState();
+  state.students = [
+    {
+      id: "s12",
+      name: "Santri XII",
+      className: "XII-A",
+      academicYear: "2026/2027",
+      semester: "Semester 2",
+      grades: {},
+    },
+  ];
+  const sharedStudentData = {
+    id: "s12",
+    name: "Santri XII",
+    className: "XII-A",
+    academicYear: "2026/2027",
+    semester: "Semester 2",
+    tkaReport: {
+      items: [{ id: "math", subject: "Matematika", score: "88" }],
+      note: "Hasil TKA",
+      cityDate: "Serang, 1 Juni 2027",
+    },
+    ijazahData: { diplomaNumber: "IJ-001", graduationStatus: "LULUS" },
+  };
+  state = importBackup(state, { students: [sharedStudentData] }, "tka-import-a");
+  state = importBackup(state, { students: [sharedStudentData] }, "tka-import-b");
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          id: "s12b",
+          name: "Santri XII B",
+          className: "XII-B",
+          tkaReport: {
+            items: [{ id: "eng", subject: "Bahasa Inggris", score: "91" }],
+          },
+        },
+      ],
+    },
+    "tka-import-c"
+  );
+
+  assert.equal(state.importedFiles.length, 3);
+  assert.equal(state.students[0].tkaReport.items[0].score, "88");
+  assert.equal(state.importedFiles[0].added.ijazahDataUpdates[0], "s12");
+
+  state = removeImportContribution(state, "tka-import-a");
+  assert.equal(state.students[0].ijazahData.diplomaNumber, "IJ-001");
+  state = removeImportContribution(state, "tka-import-b");
+  assert.equal(state.students[0].tkaReport, undefined);
+  assert.equal(state.students[0].ijazahData, undefined);
+  assert.equal(state.students.length, 2);
+
+  state = removeImportContribution(state, "tka-import-c");
+  assert.equal(state.students.length, 1);
+});
+
+test("removes an imported student after later document data is undone", () => {
+  let state = createCurrentState();
+  const baseStudent = {
+    id: "s12",
+    name: "Santri XII",
+    className: "XII-A",
+    academicYear: "2026/2027",
+    semester: "Semester 2",
+  };
+  state = importBackup(state, { students: [baseStudent] }, "student-import");
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          ...baseStudent,
+          tkaReport: {
+            items: [{ id: "math", subject: "Matematika", score: "88" }],
+          },
+        },
+      ],
+    },
+    "document-import"
+  );
+
+  state = removeImportContribution(state, "student-import");
+  assert.equal(state.students.length, 1);
+  assert.equal(state.students[0].tkaReport.items[0].score, "88");
+
+  state = removeImportContribution(state, "document-import");
+  assert.equal(state.students.length, 0);
+});
+
 test("merges three Kelas XII backups and removes only the selected import", () => {
   let state = createCurrentState();
   state = importBackup(

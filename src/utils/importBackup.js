@@ -68,6 +68,12 @@ const FIELD_ALIASES = {
     "logoUrl",
     "schoolLogo",
     "logo",
+    "curriculumVersion",
+    "kurikulumVersion",
+    "versiKurikulum",
+    "kurikulumAktif",
+    "customCurriculumVersion",
+    "kurikulumKustom",
     "cityDate",
     "reportDate",
     "tanggalRaport",
@@ -277,6 +283,96 @@ function normalizeStudentGrades(student) {
   return grades;
 }
 
+function normalizeReportText(value, label) {
+  if (value == null) return "";
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw new Error(`${label} pada backup harus berupa teks.`);
+  }
+  return String(value);
+}
+
+function normalizeTkaReport(value) {
+  if (!isRecord(value)) {
+    throw new Error("Data laporan TKA pada backup tidak valid.");
+  }
+
+  const itemsField = findAlias(value, ["items", "results", "komponen", "hasil"]);
+  let rawItems = itemsField.value;
+  if (rawItems == null) rawItems = [];
+  if (isRecord(rawItems)) {
+    rawItems = Object.entries(rawItems).map(([id, item]) =>
+      isRecord(item) ? { ...item, id: item.id ?? id } : item
+    );
+  }
+  if (!Array.isArray(rawItems)) {
+    throw new Error("Daftar komponen TKA pada backup tidak valid.");
+  }
+
+  const seenIds = new Set();
+  const items = rawItems.map((item, index) => {
+    if (typeof item === "string" || typeof item === "number") {
+      item = { subject: String(item) };
+    }
+    if (!isRecord(item)) {
+      throw new Error("Komponen TKA pada backup tidak valid.");
+    }
+    const idField = findAlias(item, ["id", "itemId", "componentId"]);
+    let id = normalizeReportText(idField.value ?? `tka-import-${index + 1}`, "ID komponen TKA");
+    if (!id) id = `tka-import-${index + 1}`;
+    if (seenIds.has(id)) id = `${id}-${index + 1}`;
+    seenIds.add(id);
+
+    const subject = findAlias(item, ["subject", "name", "mataPelajaran", "komponen"]);
+    const score = findAlias(item, ["score", "nilai", "skor"]);
+    const predicate = findAlias(item, ["predicate", "predikat"]);
+    const description = findAlias(item, ["description", "keterangan", "deskripsi"]);
+    return {
+      ...item,
+      id,
+      subject: normalizeReportText(subject.value, "Mata pelajaran TKA"),
+      score: normalizeReportText(score.value, "Nilai TKA"),
+      predicate: normalizeReportText(predicate.value, "Predikat TKA"),
+      description: normalizeReportText(description.value, "Keterangan TKA"),
+    };
+  });
+  const note = findAlias(value, ["note", "catatan"]);
+  const cityDate = findAlias(value, ["cityDate", "tanggal", "tanggalTandaTangan"]);
+  return {
+    ...value,
+    items,
+    note: normalizeReportText(note.value, "Catatan TKA"),
+    cityDate: normalizeReportText(cityDate.value, "Tanggal laporan TKA"),
+  };
+}
+
+function normalizeIjazahData(value) {
+  if (!isRecord(value)) {
+    throw new Error("Data ijazah pada backup tidak valid.");
+  }
+
+  const fields = {
+    diplomaNumber: ["diplomaNumber", "nomorIjazah", "noIjazah"],
+    studentName: ["studentName", "namaPesertaDidik", "namaSiswa"],
+    birthPlace: ["birthPlace", "tempatLahir"],
+    birthDate: ["birthDate", "tanggalLahir"],
+    nis: ["nis"],
+    nisn: ["nisn"],
+    className: ["className", "kelas"],
+    program: ["program", "jurusan", "programKeahlian"],
+    graduationStatus: ["graduationStatus", "statusKelulusan", "statusLulus"],
+    issuePlace: ["issuePlace", "tempatTerbit", "tempatPenetapan"],
+    issueDate: ["issueDate", "tanggalTerbit", "tanggalPenetapan"],
+  };
+  const result = { ...value };
+  Object.entries(fields).forEach(([field, aliases]) => {
+    const imported = findAlias(value, aliases);
+    if (imported.found) {
+      result[field] = normalizeReportText(imported.value, `Isian ijazah ${field}`);
+    }
+  });
+  return result;
+}
+
 function normalizeStudents(value) {
   if (isRecord(value)) {
     const nested = findAlias(value, ["list", "records", "data", "siswa"]);
@@ -343,7 +439,7 @@ function normalizeStudents(value) {
     if (seenIds.has(id)) id = `${id}-${index + 1}`;
     seenIds.add(id);
 
-    return {
+    const normalizedStudent = {
       ...student,
       id,
       name,
@@ -354,6 +450,23 @@ function normalizeStudents(value) {
       semester: String(semesterField.value ?? "Semester 2"),
       grades: normalizeStudentGrades(student),
     };
+    const tkaReport = findAlias(student, [
+      "tkaReport",
+      "hasilTka",
+      "laporanTka",
+    ]);
+    if (tkaReport.found && tkaReport.value != null) {
+      normalizedStudent.tkaReport = normalizeTkaReport(tkaReport.value);
+    }
+    const ijazahData = findAlias(student, [
+      "ijazahData",
+      "dataIjazah",
+      "diplomaData",
+    ]);
+    if (ijazahData.found && ijazahData.value != null) {
+      normalizedStudent.ijazahData = normalizeIjazahData(ijazahData.value);
+    }
+    return normalizedStudent;
   });
 }
 
@@ -509,6 +622,17 @@ function normalizeSchoolInfo(source, fallback) {
     schoolSubName: ["schoolSubName", "subTitle", "yayasan"],
     address: ["address", "alamatSekolah", "alamat"],
     logoUrl: ["logoUrl", "schoolLogo", "logo"],
+    curriculumVersion: [
+      "curriculumVersion",
+      "kurikulumVersion",
+      "versiKurikulum",
+      "kurikulumAktif",
+    ],
+    customCurriculumVersion: [
+      "customCurriculumVersion",
+      "kurikulumKustom",
+      "versiKurikulumLainnya",
+    ],
     cityDate: ["cityDate", "reportDate", "tanggalRaport", "tanggalCetakRaport"],
     tahfidzDate: ["tahfidzDate", "tanggalRaportTahfidz"],
     principalName: ["principalName", "namaKepalaSekolah", "namaKepsek"],

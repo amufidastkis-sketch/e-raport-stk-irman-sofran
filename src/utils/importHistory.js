@@ -8,6 +8,7 @@ const SETTINGS_FIELDS = [
   "academicYears",
   "useWeightsByType",
 ];
+const STUDENT_DOCUMENT_FIELDS = ["tkaReport", "ijazahData"];
 
 function isEqual(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -39,6 +40,33 @@ function findPriorOwnership(files, kind, type, id, entry) {
       return isEqual(value, entry);
     });
   });
+}
+
+function findPriorStudentFieldChange(files, studentId, field, value) {
+  for (const file of files) {
+    const change = (file.data?.studentFieldChanges || []).find(
+      (item) =>
+        String(item.studentId) === String(studentId) &&
+        item.field === field &&
+        isEqual(item.after, value)
+    );
+    if (change) return change;
+  }
+  return null;
+}
+
+function findOwnedStudentSnapshot(files, studentId) {
+  for (const file of files) {
+    const owned = (file.claims?.students || []).some(
+      (claim) => claim.owned && String(claim.id) === String(studentId)
+    );
+    if (!owned) continue;
+    const student = (file.data?.students || []).find(
+      (entry) => String(entry.id) === String(studentId)
+    );
+    if (student) return student;
+  }
+  return null;
 }
 
 function hasOtherClaim(files, kind, type, id, entry) {
@@ -102,6 +130,9 @@ export function mergeImportContribution(current, incoming, metadata) {
   const usedStudentIds = new Set(existingStudentsById.keys());
   const sourceStudentIds = new Map();
   const addedStudents = [];
+  const studentUpdates = new Map();
+  const studentFieldChanges = [];
+  const provided = incoming.provided || {};
   const addedItemsByType = {};
   const nextItemsByType = {};
   const sourceItemsByType = {};
@@ -154,10 +185,68 @@ export function mergeImportContribution(current, incoming, metadata) {
       );
     });
     const mappedStudent = { ...student, id, grades };
-    if (!existingStudentsById.has(id)) addedStudents.push(mappedStudent);
+    const existingStudent = existingStudentsById.get(id);
+    if (!existingStudent) {
+      addedStudents.push(mappedStudent);
+    } else if (provided.students) {
+      const currentStudent = studentUpdates.get(id) || existingStudent;
+      STUDENT_DOCUMENT_FIELDS.forEach((field) => {
+        if (!Object.prototype.hasOwnProperty.call(mappedStudent, field)) return;
+        const incomingValue = mappedStudent[field];
+        if (incomingValue == null) return;
+        const fieldPresent =
+          Object.prototype.hasOwnProperty.call(currentStudent, field) &&
+          currentStudent[field] != null;
+        if (fieldPresent && !isEqual(currentStudent[field], incomingValue)) return;
+
+        const priorChange = findPriorStudentFieldChange(
+          current.importedFiles || [],
+          id,
+          field,
+          incomingValue
+        );
+        if (fieldPresent && !priorChange) return;
+
+        if (!fieldPresent) {
+          studentUpdates.set(id, { ...currentStudent, [field]: incomingValue });
+        }
+        if (
+          studentFieldChanges.some(
+            (change) => String(change.studentId) === id && change.field === field
+          )
+        ) {
+          return;
+        }
+        const change = {
+          studentId: id,
+          field,
+          beforePresent: priorChange
+            ? priorChange.beforePresent
+            : fieldPresent,
+          after: incomingValue,
+        };
+        const originStudentSnapshot =
+          priorChange?.originStudentSnapshot ||
+          findOwnedStudentSnapshot(current.importedFiles || [], id);
+        if (originStudentSnapshot) {
+          change.originStudentSnapshot = originStudentSnapshot;
+        }
+        if (priorChange?.beforePresent) {
+          change.before = priorChange.before;
+        } else if (!priorChange && fieldPresent) {
+          change.before = currentStudent[field];
+        }
+        studentFieldChanges.push(change);
+      });
+    }
     return mappedStudent;
   });
-  const nextStudents = [...currentStudents, ...addedStudents];
+  const nextStudents = [
+    ...currentStudents.map(
+      (student) => studentUpdates.get(String(student.id)) || student
+    ),
+    ...addedStudents,
+  ];
 
   const nextPascaPklByStudent = { ...(current.pascaPklByStudent || {}) };
   const addedPascaPklByStudent = {};
@@ -200,10 +289,10 @@ export function mergeImportContribution(current, incoming, metadata) {
     }
   });
 
-  const provided = incoming.provided || {};
   const history = current.importedFiles || [];
   const data = {
     students: provided.students ? sourceStudents : [],
+    studentFieldChanges,
     itemsByType: sourceItemsByType,
     pascaPklByStudent: provided.pascaPklByStudent
       ? sourcePascaPklByStudent
@@ -252,6 +341,12 @@ export function mergeImportContribution(current, incoming, metadata) {
         ])
       ),
       pascaPklStudentIds: Object.keys(addedPascaPklByStudent),
+      tkaReportUpdates: studentFieldChanges
+        .filter((change) => change.field === "tkaReport")
+        .map((change) => change.studentId),
+      ijazahDataUpdates: studentFieldChanges
+        .filter((change) => change.field === "ijazahData")
+        .map((change) => change.studentId),
     },
     settingsBefore,
     settingsAfter,
@@ -265,10 +360,36 @@ export function removeImportContribution(current, importId) {
   if (!record) return null;
 
   const remainingFiles = (current.importedFiles || []).filter((file) => file.id !== importId);
+  let students = [...(current.students || [])];
+  (record.data?.studentFieldChanges || []).forEach((change) => {
+    const studentIndex = students.findIndex(
+      (student) => String(student.id) === String(change.studentId)
+    );
+    if (studentIndex < 0) return;
+    const student = students[studentIndex];
+    if (!isEqual(student[change.field], change.after)) return;
+    const hasSharedClaim = remainingFiles.some((file) =>
+      (file.data?.studentFieldChanges || []).some(
+        (item) =>
+          String(item.studentId) === String(change.studentId) &&
+          item.field === change.field &&
+          isEqual(item.after, change.after)
+      )
+    );
+    if (hasSharedClaim) return;
+
+    const restoredStudent = { ...student };
+    if (change.beforePresent) {
+      restoredStudent[change.field] = change.before;
+    } else {
+      delete restoredStudent[change.field];
+    }
+    students[studentIndex] = restoredStudent;
+  });
   const studentClaims = new Map(
     (record.claims?.students || []).map((claim) => [String(claim.id), claim])
   );
-  const students = (current.students || []).filter((student) => {
+  students = students.filter((student) => {
     const claim = studentClaims.get(String(student.id));
     const imported = record.data?.students?.find(
       (entry) => String(entry.id) === String(student.id)
@@ -280,6 +401,24 @@ export function removeImportContribution(current, importId) {
       null,
       student.id,
       imported
+    );
+  });
+  const originStudentSnapshots = new Map();
+  (record.data?.studentFieldChanges || []).forEach((change) => {
+    if (change.originStudentSnapshot) {
+      originStudentSnapshots.set(
+        String(change.studentId),
+        change.originStudentSnapshot
+      );
+    }
+  });
+  students = students.filter((student) => {
+    const snapshot = originStudentSnapshots.get(String(student.id));
+    if (!snapshot || !isEqual(student, snapshot)) return true;
+    return remainingFiles.some((file) =>
+      (file.claims?.students || []).some(
+        (claim) => claim.owned && String(claim.id) === String(student.id)
+      )
     );
   });
 

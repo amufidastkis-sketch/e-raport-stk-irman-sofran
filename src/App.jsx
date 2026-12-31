@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   RAPORT_TYPES,
+  CURRICULUM_VERSIONS,
   DEFAULT_SCHOOL_INFO,
   DEFAULT_PREDICATES,
   DEFAULT_ACADEMIC_YEARS,
@@ -41,6 +42,8 @@ import PascaPklPreview from "./components/PascaPklPreview";
 import RankingPanel from "./components/RankingPanel";
 import SignaturePad from "./components/SignaturePad";
 import IdentityPreview from "./components/IdentityPreview";
+import TkaPage from "./components/TkaPage";
+import IjazahPage from "./components/IjazahPage";
 
 const STORAGE_KEY = "sistem_input_raport_v1";
 const DEFAULT_KOP_LOGO_URL = `${import.meta.env.BASE_URL}logo-kop-default.png`;
@@ -168,7 +171,7 @@ export default function App() {
     }
   }, []);
 
-  const [pageView, setPageView] = useState("editor"); // "editor" | "identity" | "ranking"
+  const [pageView, setPageView] = useState("editor");
   const [activeType, setActiveType] = useState("diniyah"); // "umum" | "diniyah" | "tahfidz"
   const [leftTab, setLeftTab] = useState("grades");
   const [reportMode, setReportMode] = useState("regular");
@@ -378,6 +381,13 @@ export default function App() {
       coordinatorSignature: resolveSignature("coordinator"),
     };
   }, [activeStudent, globalSignatures, schoolInfo]);
+  const globalPrincipalSchoolInfo = useMemo(
+    () => ({
+      ...schoolInfo,
+      principalSignature: globalSignatures.principal || "",
+    }),
+    [globalSignatures.principal, schoolInfo]
+  );
   const effectivePascaPklData = useMemo(() => {
     const leftOverride =
       currentPascaPklData.leftSignatureOverrideEnabled ??
@@ -559,6 +569,22 @@ export default function App() {
     setStudents((prev) =>
       prev.map((s) => (s.id === activeStudent.id ? { ...s, [field]: value } : s))
     );
+  };
+
+  const updateStudentByIdField = (studentId, field, value) => {
+    setStudents((previous) =>
+      previous.map((student) =>
+        student.id === studentId ? { ...student, [field]: value } : student
+      )
+    );
+  };
+
+  const openGraduationDocument = (view) => {
+    const firstGradeTwelve = students.find((student) =>
+      isGradeTwelve(student.className)
+    );
+    if (firstGradeTwelve) setSelectedStudentId(firstGradeTwelve.id);
+    setPageView(view);
   };
 
   const updateStudentSignatureOverride = (role, value) => {
@@ -965,8 +991,10 @@ export default function App() {
         const signatureCount = Object.values(incomingState.globalSignatures).filter(
           Boolean
         ).length;
+        const tkaCount = record.added.tkaReportUpdates.length;
+        const ijazahCount = record.added.ijazahDataUpdates.length;
         setPendingImportNotice(
-          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${signatureCount} TTD tersedia.`
+          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${signatureCount} TTD tersedia.`
         );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
@@ -1030,12 +1058,20 @@ export default function App() {
     }
 
     const identityOnly = pageView === "identity";
+    const isTkaView = pageView === "tka";
+    const isIjazahView = pageView === "ijazah";
+    const isRaportView = pageView === "editor";
     const isPascaPklReport =
-      !identityOnly && reportMode === "pasca-pkl" && isPascaPklEligible;
-    const includeIdentity = !identityOnly && schoolInfo.includeIdentityPage;
+      isRaportView && reportMode === "pasca-pkl" && isPascaPklEligible;
+    const includeIdentity =
+      isRaportView && schoolInfo.includeIdentityPage;
     const element = document.getElementById(
       identityOnly
         ? "identity-paper"
+        : isTkaView
+        ? "tka-paper"
+        : isIjazahView
+        ? "ijazah-paper"
         : includeIdentity
         ? "print-documents"
         : isPascaPklReport
@@ -1053,12 +1089,23 @@ export default function App() {
         .trim()
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-|-$/g, "");
-      const safeType = (isPascaPklReport ? "Pasca PKL" : RAPORT_TYPES[activeType].shortLabel)
+      const documentType = isTkaView
+        ? "Hasil TKA"
+        : isIjazahView
+        ? "Ijazah"
+        : isPascaPklReport
+        ? "Pasca PKL"
+        : RAPORT_TYPES[activeType].shortLabel;
+      const safeType = documentType
         .replace(/&/g, "dan")
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-|-$/g, "");
       const filename = identityOnly
         ? `Identitas_${safeName}.pdf`
+        : isTkaView
+        ? `Laporan_TKA_${safeName}.pdf`
+        : isIjazahView
+        ? `Ijazah_${safeName}.pdf`
         : `${includeIdentity ? "Identitas_Raport" : "Raport"}_${safeType}_${safeName}.pdf`;
 
       const opt = {
@@ -1111,7 +1158,8 @@ export default function App() {
             });
           }
 
-          const paperSelector = "#identity-paper, #raport-paper, #pasca-pkl-paper";
+          const paperSelector =
+            "#identity-paper, #raport-paper, #pasca-pkl-paper, #tka-paper, #ijazah-paper";
           const papers = [];
           if (exportRoot.matches(paperSelector)) {
             papers.push(exportRoot);
@@ -1210,7 +1258,7 @@ export default function App() {
                 E-Raport STK Irman Sofran
               </h1>
               <p className="text-[11px] text-slate-400">
-                Umum &amp; Kejuruan · Diniyah · Tahfidz · Ranking Kelas &amp; Sekolah
+                Umum &amp; Kejuruan · Diniyah · Tahfidz · TKA · Ijazah · Ranking Kelas &amp; Sekolah
               </p>
             </div>
           </div>
@@ -1240,6 +1288,30 @@ export default function App() {
             >
               <IdCard className="w-3.5 h-3.5" />
               Identitas Siswa
+            </button>
+            <button
+              type="button"
+              onClick={() => openGraduationDocument("tka")}
+              className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-xs font-semibold leading-tight transition sm:flex-none sm:px-3 sm:py-1.5 ${
+                pageView === "tka"
+                  ? "bg-violet-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Hasil TKA
+            </button>
+            <button
+              type="button"
+              onClick={() => openGraduationDocument("ijazah")}
+              className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-xs font-semibold leading-tight transition sm:flex-none sm:px-3 sm:py-1.5 ${
+                pageView === "ijazah"
+                  ? "bg-indigo-300 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <IdCard className="w-3.5 h-3.5" />
+              Ijazah
             </button>
             <button
               type="button"
@@ -1299,7 +1371,7 @@ export default function App() {
               className="hidden"
             />
 
-            {(pageView === "editor" || pageView === "identity") && (
+            {["editor", "identity", "tka", "ijazah"].includes(pageView) && (
               <>
                 <button
                   type="button"
@@ -1312,6 +1384,10 @@ export default function App() {
                     ? "Menyusun PDF..."
                     : pageView === "identity"
                     ? "Download PDF Identitas"
+                    : pageView === "tka"
+                    ? "Download PDF TKA"
+                    : pageView === "ijazah"
+                    ? "Download PDF Ijazah"
                     : "Download PDF Raport"}
                 </button>
                 <button
@@ -1386,6 +1462,8 @@ export default function App() {
                 );
                 const studentCount = (added.students || []).length;
                 const pascaCount = (added.pascaPklStudentIds || []).length;
+                const tkaCount = (added.tkaReportUpdates || []).length;
+                const ijazahCount = (added.ijazahDataUpdates || []).length;
                 return (
                   <li
                     key={file.id}
@@ -1400,7 +1478,7 @@ export default function App() {
                           ? new Date(file.importedAt).toLocaleString("id-ID")
                           : "Waktu impor tidak tersedia"}
                         {" · "}
-                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} data Pasca PKL
+                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah
                       </p>
                     </div>
                     <button
@@ -1431,6 +1509,32 @@ export default function App() {
               setActiveType(typeKey);
               setPageView("editor");
             }}
+          />
+        ) : pageView === "tka" ? (
+          <TkaPage
+            students={students}
+            activeStudent={activeStudent}
+            schoolInfo={globalPrincipalSchoolInfo}
+            globalSignature={globalSignatures.principal}
+            onSelectStudent={setSelectedStudentId}
+            onUpdateStudentData={updateStudentByIdField}
+            onSchoolInfoChange={(field, value) =>
+              setSchoolInfo((previous) => ({ ...previous, [field]: value }))
+            }
+            onSignatureChange={(value) => updateGlobalSignature("principal", value)}
+          />
+        ) : pageView === "ijazah" ? (
+          <IjazahPage
+            students={students}
+            activeStudent={activeStudent}
+            schoolInfo={globalPrincipalSchoolInfo}
+            globalSignature={globalSignatures.principal}
+            onSelectStudent={setSelectedStudentId}
+            onUpdateStudentData={updateStudentByIdField}
+            onSchoolInfoChange={(field, value) =>
+              setSchoolInfo((previous) => ({ ...previous, [field]: value }))
+            }
+            onSignatureChange={(value) => updateGlobalSignature("principal", value)}
           />
         ) : pageView === "identity" ? (
           <div className="identity-layout grid min-w-0 grid-cols-1 gap-5 items-start lg:grid-cols-12">
@@ -2245,6 +2349,52 @@ export default function App() {
                         );
                       })}
                     </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Versi Kurikulum
+                    </label>
+                    <select
+                      value={schoolInfo.curriculumVersion || "merdeka-2025"}
+                      onChange={(event) =>
+                        setSchoolInfo((previous) => ({
+                          ...previous,
+                          curriculumVersion: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                    >
+                      {!CURRICULUM_VERSIONS.some(
+                        (version) => version.id === schoolInfo.curriculumVersion
+                      ) &&
+                        schoolInfo.curriculumVersion && (
+                          <option value={schoolInfo.curriculumVersion}>
+                            {schoolInfo.curriculumVersion}
+                          </option>
+                        )}
+                      {CURRICULUM_VERSIONS.map((version) => (
+                        <option key={version.id} value={version.id}>
+                          {version.label}
+                        </option>
+                      ))}
+                    </select>
+                    {schoolInfo.curriculumVersion === "custom" && (
+                      <input
+                        type="text"
+                        value={schoolInfo.customCurriculumVersion || ""}
+                        onChange={(event) =>
+                          setSchoolInfo((previous) => ({
+                            ...previous,
+                            customCurriculumVersion: event.target.value,
+                          }))
+                        }
+                        placeholder="Tuliskan nama/versi kurikulum"
+                        className="mt-2 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                      />
+                    )}
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Kurikulum Merdeka — Permendikdasmen No. 13 Tahun 2025 (berlaku; mengubah Permendikbudristek No. 12 Tahun 2024). Pilihan raport yang ada tetap tersedia.
+                    </p>
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
