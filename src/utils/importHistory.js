@@ -26,6 +26,8 @@ function getStudentField(student, field) {
   if (field === "signatureOverrides.homeroom") {
     return student.signatureOverrides?.homeroom;
   }
+  const gradeField = field.match(/^grades\.([^.]+)\.(.+)$/);
+  if (gradeField) return student.grades?.[gradeField[1]]?.[gradeField[2]];
   return student[field];
 }
 
@@ -41,6 +43,16 @@ function setStudentField(student, field, value, remove = false) {
       delete next.signatureOverrides;
     }
     return next;
+  }
+  const gradeField = field.match(/^grades\.([^.]+)\.(.+)$/);
+  if (gradeField) {
+    const [, type, itemId] = gradeField;
+    const grades = { ...(student.grades || {}) };
+    const typeGrades = { ...(grades[type] || {}) };
+    if (remove) delete typeGrades[itemId];
+    else typeGrades[itemId] = value;
+    grades[type] = typeGrades;
+    return { ...student, grades };
   }
   const next = { ...student };
   if (remove) delete next[field];
@@ -139,21 +151,71 @@ function makeUniqueId(originalId, suffix, usedIds) {
   return candidate;
 }
 
-function isSameStudent(left, right) {
-  const leftNumber = String(left.nisn || left.nis || "").trim();
-  const rightNumber = String(right.nisn || right.nis || "").trim();
-  const sameIdentity =
-    leftNumber || rightNumber
-      ? Boolean(leftNumber && leftNumber === rightNumber)
-      : String(left.name || "").trim().toLowerCase() ===
-        String(right.name || "").trim().toLowerCase();
+function normalizeImportClassName(className) {
+  const normalized = String(className || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^(?:kelas|grade|tingkat|jenjang)[\s-]*/, "")
+    .replace(/\([^)]*\)/g, "")
+    .trim();
+  const match = normalized.match(/^([ivxlcdm]+|\d+)\s*(.*)$/i);
+  if (!match) return normalizeClassNameKey(className);
+  const romanLevels = {
+    i: "1",
+    ii: "2",
+    iii: "3",
+    iv: "4",
+    v: "5",
+    vi: "6",
+    vii: "7",
+    viii: "8",
+    ix: "9",
+    x: "10",
+    xi: "11",
+    xii: "12",
+  };
+  const level = romanLevels[match[1]] || match[1];
+  return `${level}${normalizeClassNameKey(match[2])}`;
+}
+
+function isSameStudent(left, right, sameId = false) {
+  const leftNisn = String(left.nisn || "").trim();
+  const rightNisn = String(right.nisn || "").trim();
+  const leftNis = String(left.nis || "").trim();
+  const rightNis = String(right.nis || "").trim();
+  if (
+    (leftNisn && rightNisn && leftNisn !== rightNisn) ||
+    (leftNis && rightNis && leftNis !== rightNis)
+  ) {
+    return false;
+  }
+
+  const sameNumber =
+    Boolean(leftNisn && rightNisn && leftNisn === rightNisn) ||
+    Boolean(leftNis && rightNis && leftNis === rightNis);
+  const leftName = String(left.name || "").trim().toLowerCase();
+  const rightName = String(right.name || "").trim().toLowerCase();
+  const sameName = Boolean(leftName && rightName && leftName === rightName);
+  const sameIdentity = sameNumber || sameName || (sameId && (!leftName || !rightName));
+  const leftClass = normalizeImportClassName(left.className);
+  const rightClass = normalizeImportClassName(right.className);
+  const leftYear = String(left.academicYear || "").trim();
+  const rightYear = String(right.academicYear || "").trim();
+  const leftSemester = String(left.semester || "").trim();
+  const rightSemester = String(right.semester || "").trim();
+
   return (
     sameIdentity &&
-    normalizeClassNameKey(left.className) ===
-      normalizeClassNameKey(right.className) &&
-    String(left.academicYear || "") === String(right.academicYear || "") &&
-    String(left.semester || "") === String(right.semester || "")
+    (!leftClass || !rightClass || leftClass === rightClass) &&
+    (!leftYear || !rightYear || leftYear === rightYear) &&
+    (!leftSemester || !rightSemester || leftSemester === rightSemester)
   );
+}
+
+function findIdentityMatch(students, incoming) {
+  const matches = students.filter((student) => isSameStudent(student, incoming));
+  return matches.length === 1 ? matches[0] : null;
 }
 
 export function mergeImportContribution(current, incoming, metadata) {
@@ -171,6 +233,59 @@ export function mergeImportContribution(current, incoming, metadata) {
   const nextItemsByType = {};
   const sourceItemsByType = {};
   const mappedItemIds = {};
+  const mergeStudentField = (studentId, baseStudent, field, incomingValue) => {
+    if (incomingValue == null) return;
+    if (field.startsWith("grades.") && incomingValue === "") return;
+
+    const currentStudent = studentUpdates.get(studentId) || baseStudent;
+    const currentValue = getStudentField(currentStudent, field);
+    const fieldPresent =
+      currentValue != null &&
+      !(field.startsWith("grades.") && currentValue === "");
+    if (fieldPresent && !isEqual(currentValue, incomingValue)) return;
+
+    const priorChange = findPriorStudentFieldChange(
+      current.importedFiles || [],
+      studentId,
+      field,
+      incomingValue
+    );
+    if (fieldPresent && !priorChange) return;
+
+    if (!fieldPresent) {
+      studentUpdates.set(
+        studentId,
+        setStudentField(currentStudent, field, incomingValue)
+      );
+    }
+    if (
+      studentFieldChanges.some(
+        (change) =>
+          String(change.studentId) === studentId && change.field === field
+      )
+    ) {
+      return;
+    }
+    const change = {
+      studentId,
+      field,
+      beforePresent: priorChange ? priorChange.beforePresent : fieldPresent,
+      after: incomingValue,
+    };
+    const originStudentSnapshot =
+      priorChange?.originStudentSnapshot ||
+      findOwnedStudentSnapshot(current.importedFiles || [], studentId);
+    if (originStudentSnapshot) {
+      change.originStudentSnapshot = originStudentSnapshot;
+    }
+    if (priorChange?.beforePresent) {
+      change.before = priorChange.before;
+    } else if (!priorChange && fieldPresent) {
+      change.before = currentValue;
+    }
+    studentFieldChanges.push(change);
+  };
+
   Object.keys(incoming.itemsByType).forEach((type) => {
     const currentItems = current.itemsByType[type] || [];
     const existingById = new Map(currentItems.map((item) => [String(item.id), item]));
@@ -200,10 +315,14 @@ export function mergeImportContribution(current, incoming, metadata) {
   });
 
   const sourceStudents = incoming.students.map((student) => {
-    let id = String(student.id);
-    const existing = existingStudentsById.get(id);
-    if (existing && !isSameStudent(existing, student)) {
-      id = makeUniqueId(id, metadata.id, usedStudentIds);
+    const sourceId = String(student.id);
+    const idMatch = existingStudentsById.get(sourceId);
+    const existingStudent =
+      (idMatch && isSameStudent(idMatch, student, true) ? idMatch : null) ||
+      findIdentityMatch(currentStudents, student);
+    let id = existingStudent ? String(existingStudent.id) : sourceId;
+    if (!existingStudent && idMatch) {
+      id = makeUniqueId(sourceId, metadata.id, usedStudentIds);
     } else {
       usedStudentIds.add(id);
     }
@@ -235,60 +354,29 @@ export function mergeImportContribution(current, incoming, metadata) {
         importedHomeroomSignature
       );
     }
-    const existingStudent = existingStudentsById.get(id);
     if (!existingStudent) {
+      mappedStudent.academicYear =
+        mappedStudent.academicYear || metadata.defaultAcademicYear || "";
+      mappedStudent.semester =
+        mappedStudent.semester || metadata.defaultSemester || "";
+      mappedStudent.className =
+        mappedStudent.className || metadata.defaultClassName || "";
       addedStudents.push(mappedStudent);
     } else if (provided.students) {
       STUDENT_DOCUMENT_FIELDS.forEach((field) => {
-        const currentStudent = studentUpdates.get(id) || existingStudent;
         if (!Object.prototype.hasOwnProperty.call(mappedStudent, field)) return;
-        const incomingValue = mappedStudent[field];
-        if (incomingValue == null) return;
-        const currentValue = getStudentField(currentStudent, field);
-        const fieldPresent = currentValue != null;
-        if (fieldPresent && !isEqual(currentValue, incomingValue)) return;
-
-        const priorChange = findPriorStudentFieldChange(
-          current.importedFiles || [],
-          id,
-          field,
-          incomingValue
-        );
-        if (fieldPresent && !priorChange) return;
-
-        if (!fieldPresent) {
-          studentUpdates.set(
+        mergeStudentField(id, existingStudent, field, mappedStudent[field]);
+      });
+      Object.entries(mappedStudent.grades || {}).forEach(([type, grades]) => {
+        if (!grades || typeof grades !== "object" || Array.isArray(grades)) return;
+        Object.entries(grades).forEach(([itemId, value]) => {
+          mergeStudentField(
             id,
-            setStudentField(currentStudent, field, incomingValue)
+            existingStudent,
+            `grades.${type}.${itemId}`,
+            value
           );
-        }
-        if (
-          studentFieldChanges.some(
-            (change) => String(change.studentId) === id && change.field === field
-          )
-        ) {
-          return;
-        }
-        const change = {
-          studentId: id,
-          field,
-          beforePresent: priorChange
-            ? priorChange.beforePresent
-            : fieldPresent,
-          after: incomingValue,
-        };
-        const originStudentSnapshot =
-          priorChange?.originStudentSnapshot ||
-          findOwnedStudentSnapshot(current.importedFiles || [], id);
-        if (originStudentSnapshot) {
-          change.originStudentSnapshot = originStudentSnapshot;
-        }
-        if (priorChange?.beforePresent) {
-          change.before = priorChange.before;
-        } else if (!priorChange && fieldPresent) {
-          change.before = currentValue;
-        }
-        studentFieldChanges.push(change);
+        });
       });
     }
     return mappedStudent;
@@ -386,6 +474,13 @@ export function mergeImportContribution(current, incoming, metadata) {
     claims,
     added: {
       students: addedStudents.map((entry) => entry.id),
+      gradeUpdates: [
+        ...new Set(
+          studentFieldChanges
+            .filter((change) => change.field.startsWith("grades."))
+            .map((change) => change.studentId)
+        ),
+      ],
       itemsByType: Object.fromEntries(
         Object.entries(addedItemsByType).map(([type, entries]) => [
           type,

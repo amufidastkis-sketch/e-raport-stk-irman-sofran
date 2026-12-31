@@ -4,7 +4,6 @@ import {
   DEFAULT_SCHOOL_INFO,
   INITIAL_STUDENTS,
   RAPORT_TYPES,
-  getCurrentAcademicYear,
 } from "../data/defaultData.js";
 import { isGradeTwelve } from "./calculations.js";
 
@@ -20,6 +19,11 @@ const FIELD_ALIASES = {
     "dataSiswa",
     "daftarSiswa",
     "student",
+    "studentsByClass",
+    "studentsByGrade",
+    "siswaPerKelas",
+    "daftarSiswaPerKelas",
+    "pesertaDidik",
   ],
   itemsByType: [
     "itemsByType",
@@ -132,9 +136,24 @@ const FIELD_ALIASES = {
 };
 
 const TYPE_ALIASES = {
-  umum: ["umum", "general", "kejuruan", "umumKejuruan", "mapelUmum"],
-  diniyah: ["diniyah", "agama", "mapelDiniyah"],
-  tahfidz: ["tahfidz", "hafalan", "komponenTahfidz"],
+  umum: [
+    "umum",
+    "general",
+    "kejuruan",
+    "umumKejuruan",
+    "mapelUmum",
+    "mataPelajaranUmum",
+    "mapelKeahlian",
+    "produktif",
+  ],
+  diniyah: ["diniyah", "agama", "mapelDiniyah", "mataPelajaranDiniyah"],
+  tahfidz: [
+    "tahfidz",
+    "hafalan",
+    "komponenTahfidz",
+    "nilaiTahfidz",
+    "mataPelajaranTahfidz",
+  ],
 };
 
 const WRAPPER_ALIASES = [
@@ -172,6 +191,34 @@ const LEGACY_SIGNATURE_FIELDS = {
   workplace: "workplaceSignature",
 };
 
+const STUDENT_NAME_ALIASES = [
+  "name",
+  "nama",
+  "studentName",
+  "namaSiswa",
+  "namaLengkap",
+  "fullName",
+  "namaPesertaDidik",
+];
+const STUDENT_CLASS_ALIASES = [
+  "className",
+  "class",
+  "kelas",
+  "kelasName",
+  "grade",
+  "rombel",
+  "gradeName",
+  "gradeLevel",
+  "jenjang",
+  "tingkat",
+  "tingkatKelas",
+  "classLevel",
+  "class_name",
+  "kelasSiswa",
+  "jenjangKelas",
+  "tingkatPendidikan",
+];
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -191,6 +238,112 @@ function findAlias(record, aliases) {
     if (wanted.has(normalizeKey(key))) return { found: true, value };
   }
   return { found: false, value: undefined };
+}
+
+function normalizeDisplayValue(value) {
+  if (isRecord(value)) {
+    const nested = findAlias(value, [
+      "name",
+      "nama",
+      "label",
+      "title",
+      "value",
+      "text",
+    ]);
+    if (nested.found && nested.value !== value) {
+      return normalizeDisplayValue(nested.value);
+    }
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(normalizeDisplayValue).filter(Boolean).join(", ");
+  }
+  return value == null ? "" : String(value);
+}
+
+function isClassGroupKey(value) {
+  return /^(?:(?:kelas|class|grade|jenjang|tingkat)[\s_-]*)?(?:\d{1,2}|xii|xi|ix|viii|vii|vi|iv|v|iii|ii|i|sd|smp|sma|smk|mi|mts|ma)(?:$|[-\s(][a-z0-9(]|[a-z0-9]$)/i.test(
+    String(value || "").trim()
+  );
+}
+
+function collectStudentEntries(
+  value,
+  entries,
+  classContext = "",
+  keyHint,
+  warnings = []
+) {
+  if (Array.isArray(value)) {
+    value.forEach((student, index) => {
+      const before = entries.length;
+      const warningCount = warnings.length;
+      collectStudentEntries(student, entries, classContext, undefined, warnings);
+      if (entries.length === before && warnings.length === warningCount) {
+        warnings.push(`Baris siswa ${index + 1} dilewati (format tidak dikenali).`);
+      }
+    });
+    return;
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    entries.push({
+      key: keyHint,
+      student: { name: String(value) },
+      classContext,
+    });
+    return;
+  }
+  if (!isRecord(value)) {
+    warnings.push("Baris siswa dilewati (format tidak dikenali).");
+    return;
+  }
+
+  const nameField = findAlias(value, STUDENT_NAME_ALIASES);
+  if (nameField.found) {
+    entries.push({ key: keyHint, student: value, classContext });
+    return;
+  }
+
+  const ownClass = findAlias(value, STUDENT_CLASS_ALIASES);
+  const nestedClassContext = ownClass.found
+    ? normalizeDisplayValue(ownClass.value)
+    : classContext;
+  const nestedStudents = findAlias(value, [
+    ...FIELD_ALIASES.students,
+    "records",
+    "list",
+    "data",
+    "siswa",
+    "daftar",
+  ]);
+  if (nestedStudents.found && nestedStudents.value !== value) {
+    collectStudentEntries(
+      nestedStudents.value,
+      entries,
+      nestedClassContext,
+      undefined,
+      warnings
+    );
+    return;
+  }
+
+  if (Object.keys(value).length === 0) {
+    warnings.push("Baris siswa kosong dilewati.");
+    return;
+  }
+  Object.entries(value).forEach(([key, nested]) => {
+    const isGroup =
+      isClassGroupKey(key) ||
+      Array.isArray(nested) ||
+      (isRecord(nested) && !findAlias(nested, STUDENT_NAME_ALIASES).found);
+    collectStudentEntries(
+      nested,
+      entries,
+      isGroup ? key : nestedClassContext,
+      isGroup ? undefined : key,
+      warnings
+    );
+  });
 }
 
 function decodeJsonStrings(value) {
@@ -265,12 +418,62 @@ function normalizeStudentGrades(student) {
     "nilaiPerJenis",
   ]);
   const grades = {};
+  const normalizeGradeRows = (value) => {
+    if (isRecord(value)) return value;
+    if (!Array.isArray(value)) return null;
+    return value.reduce((result, row, index) => {
+      if (typeof row === "string" || typeof row === "number") {
+        result[`import-grade-${index + 1}`] = row;
+        return result;
+      }
+      if (!isRecord(row)) return result;
+      const key = findAlias(row, [
+        "itemId",
+        "subjectId",
+        "mapelId",
+        "id",
+        "subject",
+        "mataPelajaran",
+        "mapel",
+        "name",
+      ]);
+      const score = findAlias(row, ["score", "nilai", "value", "grade", "skor"]);
+      if (key.found && score.found) {
+        result[normalizeDisplayValue(key.value)] = score.value;
+      }
+      return result;
+    }, {});
+  };
   if (isRecord(gradeSource.value)) {
     Object.entries(gradeSource.value).forEach(([key, value]) => {
       const type = normalizeTypeKey(key);
-      if (type && isRecord(value)) grades[type] = value;
+      const normalized = normalizeGradeRows(value);
+      if (type && normalized) grades[type] = normalized;
     });
     if (Object.keys(grades).length === 0) grades.umum = gradeSource.value;
+  } else if (Array.isArray(gradeSource.value)) {
+    gradeSource.value.forEach((row, index) => {
+      if (!isRecord(row)) return;
+      const type = normalizeTypeKey(
+        findAlias(row, ["type", "reportType", "raportType", "jenis", "kategori"])
+          .value
+      ) || "umum";
+      const key = findAlias(row, [
+        "itemId",
+        "subjectId",
+        "mapelId",
+        "id",
+        "subject",
+        "mataPelajaran",
+        "mapel",
+        "name",
+      ]);
+      const score = findAlias(row, ["score", "nilai", "value", "grade", "skor"]);
+      if (!key.found || !score.found) return;
+      if (!grades[type]) grades[type] = {};
+      grades[type][normalizeDisplayValue(key.value) || `import-grade-${index + 1}`] =
+        score.value;
+    });
   }
 
   Object.entries(TYPE_ALIASES).forEach(([type, aliases]) => {
@@ -278,17 +481,15 @@ function normalizeStudentGrades(student) {
       student,
       aliases.flatMap((alias) => [`grades${alias}`, `nilai${alias}`])
     );
-    if (isRecord(direct.value)) grades[type] = direct.value;
+    const normalized = normalizeGradeRows(direct.value);
+    if (normalized) grades[type] = normalized;
   });
   return grades;
 }
 
 function normalizeReportText(value, label) {
   if (value == null) return "";
-  if (typeof value !== "string" && typeof value !== "number") {
-    throw new Error(`${label} pada backup harus berupa teks.`);
-  }
-  return String(value);
+  return normalizeDisplayValue(value);
 }
 
 function normalizeTkaReport(value) {
@@ -507,125 +708,92 @@ function normalizeTranscriptData(value) {
   return result;
 }
 
-function normalizeStudents(value) {
-  if (isRecord(value)) {
-    const nested = findAlias(value, ["list", "records", "data", "siswa"]);
-    if (
-      nested.found &&
-      (Array.isArray(nested.value) || isRecord(nested.value)) &&
-      !findAlias(value, ["name", "nama", "studentName", "namaSiswa"]).found
-    ) {
-      value = nested.value;
-    }
+function normalizeStudents(value, warnings = []) {
+  const entries = [];
+  collectStudentEntries(value, entries, "", undefined, warnings);
+  if (
+    !entries.length &&
+    value != null &&
+    !(Array.isArray(value) && value.length === 0)
+  ) {
+    warnings.push("Daftar siswa kosong atau tidak dikenali.");
   }
-
-  let entries;
-  if (Array.isArray(value)) {
-    entries = value.map((student) => [undefined, student]);
-  } else if (isRecord(value)) {
-    const singleStudent = findAlias(value, ["name", "nama", "studentName", "namaSiswa"]);
-    entries = singleStudent.found
-      ? [[undefined, value]]
-      : Object.entries(value);
-  } else {
-    throw new Error("Daftar siswa pada backup tidak dikenali.");
-  }
-
   const seenIds = new Set();
-  return entries.map(([key, student], index) => {
-    if (typeof student === "string" || typeof student === "number") {
-      student = { name: String(student) };
-    }
-    if (!isRecord(student)) {
-      throw new Error("Data siswa pada backup tidak valid.");
-    }
+  return entries.flatMap(({ key, student, classContext }, index) => {
+    try {
+      const idField = findAlias(student, ["id", "studentId", "studentKey", "idSiswa"]);
+      const nameField = findAlias(student, STUDENT_NAME_ALIASES);
+      const nisField = findAlias(student, ["nis", "noInduk", "nomorInduk"]);
+      const nisnField = findAlias(student, ["nisn", "nationalStudentNumber"]);
+      const classField = findAlias(student, STUDENT_CLASS_ALIASES);
+      const yearField = findAlias(student, [
+        "academicYear",
+        "schoolYear",
+        "tahunAjaran",
+        "tahunPelajaran",
+      ]);
+      const semesterField = findAlias(student, ["semester", "term"]);
+      const name =
+        nameField.value == null || nameField.value === ""
+          ? `Siswa ${index + 1}`
+          : normalizeDisplayValue(nameField.value);
+      let id = String(idField.value ?? key ?? `imported-${index + 1}`).trim();
+      if (!id) id = `imported-${index + 1}`;
+      if (seenIds.has(id)) id = `${id}-${index + 1}`;
+      seenIds.add(id);
 
-    const idField = findAlias(student, ["id", "studentId", "studentKey", "idSiswa"]);
-    const nameField = findAlias(student, ["name", "nama", "studentName", "namaSiswa"]);
-    const nisField = findAlias(student, ["nis", "noInduk", "nomorInduk"]);
-    const nisnField = findAlias(student, ["nisn", "nationalStudentNumber"]);
-    const classField = findAlias(student, [
-      "className",
-      "class",
-      "kelas",
-      "kelasName",
-      "grade",
-      "rombel",
-      "gradeName",
-      "gradeLevel",
-      "jenjang",
-      "tingkat",
-      "tingkatKelas",
-    ]);
-    const yearField = findAlias(student, [
-      "academicYear",
-      "schoolYear",
-      "tahunAjaran",
-      "tahunPelajaran",
-    ]);
-    const semesterField = findAlias(student, ["semester", "term"]);
-    const name =
-      nameField.value == null || nameField.value === ""
-        ? `Siswa ${index + 1}`
-        : String(nameField.value);
-    let id = String(idField.value ?? key ?? `imported-${index + 1}`).trim();
-    if (!id) id = `imported-${index + 1}`;
-    if (seenIds.has(id)) id = `${id}-${index + 1}`;
-    seenIds.add(id);
+      const normalizedStudent = {
+        ...student,
+        id,
+        name,
+        nis: normalizeDisplayValue(nisField.value),
+        nisn: normalizeDisplayValue(nisnField.value),
+        className: normalizeDisplayValue(
+          classField.found ? classField.value : ""
+        ) || classContext,
+        academicYear: yearField.found
+          ? normalizeDisplayValue(yearField.value)
+          : "",
+        semester: semesterField.found
+          ? normalizeDisplayValue(semesterField.value)
+          : "",
+        grades: normalizeStudentGrades(student),
+      };
 
-    const normalizedStudent = {
-      ...student,
-      id,
-      name,
-      nis: String(nisField.value ?? ""),
-      nisn: String(nisnField.value ?? ""),
-      className: String(classField.value ?? "XI (Sebelas)"),
-      academicYear: String(yearField.value ?? getCurrentAcademicYear()),
-      semester: String(semesterField.value ?? "Semester 2"),
-      grades: normalizeStudentGrades(student),
-    };
-    const tkaReport = findAlias(student, [
-      "tkaReport",
-      "hasilTka",
-      "laporanTka",
-    ]);
-    if (tkaReport.found && tkaReport.value != null) {
-      normalizedStudent.tkaReport = normalizeTkaReport(tkaReport.value);
-    }
-    const ijazahData = findAlias(student, [
-      "ijazahData",
-      "dataIjazah",
-      "diplomaData",
-    ]);
-    if (ijazahData.found && ijazahData.value != null) {
-      normalizedStudent.ijazahData = normalizeIjazahData(ijazahData.value);
-    }
-    [
-      ["utsData", ["utsData", "dataUts", "laporanUts"]],
-      ["uasData", ["uasData", "dataUas", "laporanUas"]],
-      ["sklData", ["sklData", "dataSkl", "suratKeteranganLulus"]],
-    ].forEach(([field, aliases]) => {
-      const document = findAlias(student, aliases);
-      if (document.found && document.value != null) {
-        normalizedStudent[field] = normalizeAcademicDocument(
-          document.value,
-          field.replace("Data", "").toUpperCase()
-        );
-      }
-    });
-    const transcriptData = findAlias(student, [
-      "transcriptData",
-      "dataTranskrip",
-      "transkripNilai",
-      "nilaiTranskrip",
-      "transcript",
-    ]);
-    if (transcriptData.found && transcriptData.value != null) {
-      normalizedStudent.transcriptData = normalizeTranscriptData(
-        transcriptData.value
+      const documents = [
+        ["tkaReport", ["tkaReport", "hasilTka", "laporanTka"], normalizeTkaReport],
+        ["ijazahData", ["ijazahData", "dataIjazah", "diplomaData"], normalizeIjazahData],
+        ["utsData", ["utsData", "dataUts", "laporanUts"], normalizeAcademicDocument],
+        ["uasData", ["uasData", "dataUas", "laporanUas"], normalizeAcademicDocument],
+        ["sklData", ["sklData", "dataSkl", "suratKeteranganLulus"], normalizeAcademicDocument],
+        [
+          "transcriptData",
+          ["transcriptData", "dataTranskrip", "transkripNilai", "nilaiTranskrip", "transcript"],
+          normalizeTranscriptData,
+        ],
+      ];
+      documents.forEach(([field, aliases, normalize]) => {
+        const document = findAlias(student, aliases);
+        if (!document.found || document.value == null) return;
+        try {
+          normalizedStudent[field] =
+            normalize === normalizeAcademicDocument
+              ? normalize(document.value, field.replace("Data", "").toUpperCase())
+              : normalize(document.value);
+        } catch (error) {
+          delete normalizedStudent[field];
+          warnings.push(
+            `${name}: dokumen ${field} dilewati (${error.message || "format tidak dikenali"}).`
+          );
+        }
+      });
+      return [normalizedStudent];
+    } catch (error) {
+      warnings.push(
+        `Baris siswa ${index + 1} dilewati (${error.message || "format tidak dikenali"}).`
       );
+      return [];
     }
-    return normalizedStudent;
   });
 }
 
@@ -1112,6 +1280,7 @@ function hasRawStudentMap(value) {
 
 export function normalizeImportBackup(input, fallback = {}) {
   const source = unwrapBackup(input);
+  const warnings = [];
   const studentsField = findAlias(source, FIELD_ALIASES.students);
   const rawStudents =
     studentsField.found &&
@@ -1166,7 +1335,7 @@ export function normalizeImportBackup(input, fallback = {}) {
 
   const initialStudents =
     rawStudents !== undefined
-      ? normalizeStudents(rawStudents)
+      ? normalizeStudents(rawStudents, warnings)
       : fallback.students || INITIAL_STUDENTS;
   const normalizedItems = normalizeItems(source, fallback.itemsByType);
   const students = mapLegacyGradeKeys(
@@ -1197,6 +1366,7 @@ export function normalizeImportBackup(input, fallback = {}) {
       students,
       fallback.pascaPklByStudent
     ),
+    warnings,
     provided: {
       students: rawStudents !== undefined,
       itemsByType: normalizedItems.providedByType,

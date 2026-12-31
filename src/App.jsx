@@ -926,16 +926,9 @@ export default function App() {
           useWeightsByType,
           pascaPklByStudent,
         });
-        const incomingStudents = normalized.students.map((student) => ({
-          ...student,
-          academicYear:
-            student.academicYear ||
-            normalized.academicYears[0] ||
-            getCurrentAcademicYear(),
-        }));
         const incomingState = {
           ...normalized,
-          students: incomingStudents,
+          students: normalized.students,
           schoolInfo: {
             ...normalized.schoolInfo,
             logoUrl: resolveKopLogoUrl(normalized.schoolInfo.logoUrl),
@@ -951,6 +944,10 @@ export default function App() {
             id: `import-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
             name: file.name,
             importedAt: new Date().toISOString(),
+            defaultAcademicYear:
+              normalized.academicYears[0] || getCurrentAcademicYear(),
+            defaultSemester: "Semester 2",
+            defaultClassName: "XI (Sebelas)",
           }
         );
         const nextImportedFiles = [...importedFiles, record];
@@ -1001,8 +998,12 @@ export default function App() {
           ...record.added.sklDataUpdates,
         ].length;
         const transcriptCount = record.added.transcriptDataUpdates.length;
+        const gradeCount = record.added.gradeUpdates.length;
+        const warningSummary = normalized.warnings.length
+          ? ` Peringatan: ${normalized.warnings.slice(0, 3).join(" ")}`
+          : "";
         setPendingImportNotice(
-          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${transcriptCount} transkrip nilai, ${schoolDocumentCount} dokumen UTS/UAS/SKL, ${signatureCount} TTD tersedia.`
+          `${file.name} digabungkan: ${record.added.students.length} siswa baru, ${gradeCount} siswa dengan nilai raport baru, ${itemCount} mapel/komponen baru, ${record.added.pascaPklStudentIds.length} data Pasca PKL baru, ${tkaCount} laporan TKA, ${ijazahCount} data ijazah, ${transcriptCount} transkrip nilai, ${schoolDocumentCount} dokumen UTS/UAS/SKL, ${signatureCount} TTD tersedia.${warningSummary}`
         );
       } catch (error) {
         console.error("Gagal mengimpor backup JSON:", error);
@@ -1567,6 +1568,7 @@ export default function App() {
                   ...(added.sklDataUpdates || []),
                 ].length;
                 const transcriptCount = (added.transcriptDataUpdates || []).length;
+                const gradeCount = (added.gradeUpdates || []).length;
                 return (
                   <li
                     key={file.id}
@@ -1581,7 +1583,7 @@ export default function App() {
                           ? new Date(file.importedAt).toLocaleString("id-ID")
                           : "Waktu impor tidak tersedia"}
                         {" · "}
-                        {studentCount} siswa · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah · {transcriptCount} transkrip · {schoolDocumentCount} UTS/UAS/SKL
+                        {studentCount} siswa · {gradeCount} siswa dengan nilai baru · {itemCount} mapel/komponen · {pascaCount} Pasca PKL · {tkaCount} TKA · {ijazahCount} ijazah · {transcriptCount} transkrip · {schoolDocumentCount} UTS/UAS/SKL
                       </p>
                     </div>
                     <button

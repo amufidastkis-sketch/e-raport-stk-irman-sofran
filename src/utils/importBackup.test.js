@@ -230,22 +230,149 @@ test("validates and normalizes TKA, ijazah, and transcript backup data", () => {
     "Matematika"
   );
   assert.equal(normalized.schoolInfo.curriculumVersion, "merdeka-2024");
-  assert.throws(
-    () =>
-      normalizeImportBackup(
+  const partiallyValid = normalizeImportBackup(
+    {
+      students: [
         {
-          students: [
-            {
-              id: "bad",
-              name: "Data Tidak Valid",
-              tkaReport: { items: "bukan daftar komponen" },
-            },
-          ],
+          id: "bad",
+          name: "Data Tetap Diimpor",
+          className: "XII-A",
+          tkaReport: { items: "bukan daftar komponen" },
+          grades: { umum: { Matematika: 85 } },
         },
-        createCurrentState()
-      ),
-    /Daftar komponen TKA/
+      ],
+    },
+    createCurrentState()
   );
+  assert.equal(partiallyValid.students[0].name, "Data Tetap Diimpor");
+  assert.equal(partiallyValid.students[0].tkaReport, undefined);
+  assert.equal(
+    partiallyValid.students[0].grades.umum.Matematika,
+    85
+  );
+  assert.match(partiallyValid.warnings[0], /dokumen tkaReport dilewati/);
+});
+
+test("normalizes grouped rosters and preserves class context", () => {
+  const normalized = normalizeImportBackup(
+    {
+      siswaPerKelas: {
+        "Kelas XII TKJ-1": [
+          {
+            id: "s12-1",
+            namaLengkap: "Santri TKJ",
+            nilai: [
+              {
+                jenis: "mapelDiniyah",
+                mataPelajaran: "Fiqih",
+                nilai: 93,
+              },
+            ],
+          },
+        ],
+        "Kelas XI": {
+          "s11-1": { nama: "Santri XI", nis: "11001" },
+        },
+      },
+    },
+    createCurrentState()
+  );
+
+  assert.equal(normalized.students.length, 2);
+  assert.equal(normalized.students[0].className, "Kelas XII TKJ-1");
+  assert.equal(normalized.students[0].grades.diniyah.Fiqih, 93);
+  assert.equal(normalized.students[1].name, "Santri XI");
+  assert.equal(normalized.students[1].className, "Kelas XI");
+});
+
+test("matches students when the import omits academic year and semester", () => {
+  const current = createCurrentState();
+  current.students = [
+    {
+      id: "existing",
+      name: "Santri XII",
+      className: "12-A",
+      academicYear: "2025/2026",
+      semester: "Semester 2",
+      grades: { umum: { existing: 70 } },
+    },
+  ];
+  const normalized = normalizeImportBackup(
+    {
+      students: [
+        {
+          id: "legacy-id",
+          name: "Santri XII",
+          className: "Kelas XII-A",
+          nilai: { umum: { Matematika: 94 } },
+        },
+      ],
+    },
+    current
+  );
+  const { state, record } = mergeImportContribution(current, normalized, {
+    id: "partial-period-import",
+    name: "legacy.json",
+  });
+
+  assert.equal(state.students.length, 1);
+  assert.equal(state.students[0].id, "existing");
+  assert.equal(state.students[0].academicYear, "2025/2026");
+  assert.equal(state.students[0].semester, "Semester 2");
+  assert.equal(state.students[0].grades.umum.Matematika, 94);
+  assert.deepEqual(record.added.students, []);
+});
+
+test("merges grades from three files and undoes only their shared contribution", () => {
+  let state = createCurrentState();
+  state.students = [
+    {
+      id: "existing",
+      name: "Santri",
+      className: "XII-A",
+      academicYear: "2026/2027",
+      semester: "Semester 2",
+      grades: { umum: {} },
+    },
+  ];
+  const backup = {
+    students: [
+      {
+        id: "existing",
+        name: "Santri",
+        className: "12A",
+        grades: { umum: { matematika: 91 } },
+      },
+    ],
+  };
+  state = importBackup(state, backup, "grade-import-a");
+  state = importBackup(state, backup, "grade-import-b");
+  state = importBackup(
+    state,
+    {
+      students: [
+        {
+          id: "existing",
+          name: "Santri",
+          className: "XII-A",
+          grades: { diniyah: { Fiqih: 87 } },
+        },
+      ],
+    },
+    "grade-import-c"
+  );
+
+  assert.equal(state.students.length, 1);
+  assert.equal(state.students[0].grades.umum.matematika, 91);
+  assert.equal(state.students[0].grades.diniyah.Fiqih, 87);
+
+  state = removeImportContribution(state, "grade-import-a");
+  assert.equal(state.students[0].grades.umum.matematika, 91);
+  state = removeImportContribution(state, "grade-import-b");
+  assert.equal(state.students[0].grades.umum.matematika, undefined);
+  assert.equal(state.students[0].grades.diniyah.Fiqih, 87);
+  state = removeImportContribution(state, "grade-import-c");
+  assert.equal(state.students[0].grades.diniyah.Fiqih, undefined);
 });
 
 test("keeps homeroom signatures per imported student across 3+ files", () => {
