@@ -28,7 +28,7 @@ export default function SchoolRecordPreview({
     <div className="print-only-wrapper flex justify-center">
       <article
         id={`${documentType}-paper`}
-        className="box-border min-h-[297mm] w-[210mm] border border-slate-800 bg-white p-8 text-slate-900 shadow-lg"
+        className="document-pdf-paper box-border min-h-[297mm] w-[210mm] border border-slate-800 bg-white p-8 text-slate-900 shadow-lg"
       >
         <SchoolDocumentHeader schoolInfo={schoolInfo} />
         <div className="mt-7 text-center">

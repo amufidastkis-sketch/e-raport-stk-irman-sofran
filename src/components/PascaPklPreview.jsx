@@ -51,7 +51,7 @@ export default function PascaPklPreview({ data, schoolInfo }) {
     <div className="print-only-wrapper flex justify-center">
       <article
         id="pasca-pkl-paper"
-        className="pasca-pkl-paper bg-white text-slate-900 border border-slate-300 shadow-lg p-5"
+        className="document-pdf-paper pasca-pkl-paper bg-white text-slate-900 border border-slate-300 shadow-lg p-5"
       >
         <header className="flex items-center gap-3 border-b-2 border-slate-900 pb-2">
           <img

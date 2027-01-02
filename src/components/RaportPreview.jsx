@@ -30,7 +30,7 @@ export default function RaportPreview({
     <div className="print-only-wrapper flex justify-center">
       <div
         id="raport-paper"
-        className="bg-white text-slate-900 border border-slate-300 shadow-lg p-5"
+        className="document-pdf-paper bg-white text-slate-900 border border-slate-300 shadow-lg p-5"
       >
         {/* Kop Sekolah */}
         <div className="flex items-center gap-3 pb-2 border-b-2 border-slate-900">

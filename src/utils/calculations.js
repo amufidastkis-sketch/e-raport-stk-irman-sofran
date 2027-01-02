@@ -12,6 +12,61 @@ export function normalizeClassNameKey(className) {
   return normalized.replace(/[^a-z0-9]/g, "");
 }
 
+export function normalizeClassScope(className) {
+  const normalized = String(className || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^(?:kelas|grade|tingkat|jenjang)[\s-]*/, "")
+    .replace(/\([^)]*\)/g, "")
+    .trim();
+  const match = normalized.match(/^([ivxlcdm]+|\d+)\s*(.*)$/i);
+  if (!match) return normalizeClassNameKey(className);
+  const romanLevels = {
+    i: "1",
+    ii: "2",
+    iii: "3",
+    iv: "4",
+    v: "5",
+    vi: "6",
+    vii: "7",
+    viii: "8",
+    ix: "9",
+    x: "10",
+    xi: "11",
+    xii: "12",
+  };
+  const level = romanLevels[match[1]] || match[1];
+  return `${level}${normalizeClassNameKey(match[2])}`;
+}
+
+export function getItemClassScopes(item) {
+  const scopes = [
+    item?.className,
+    item?.classNames,
+    item?.classes,
+    item?.kelas,
+  ].flatMap((value) => (Array.isArray(value) ? value : [value]));
+  return [...new Set(scopes.map(normalizeClassScope).filter(Boolean))];
+}
+
+export function getItemsForStudent(items = [], student) {
+  const classScope = normalizeClassScope(student?.className);
+  const matchingItems = items.filter((item) => {
+    const scopes = getItemClassScopes(item);
+    return scopes.length === 0 || (classScope && scopes.includes(classScope));
+  });
+  const scopedNames = new Set(
+    matchingItems
+      .filter((item) => getItemClassScopes(item).length > 0)
+      .map((item) => String(item.name || "").trim().toLowerCase())
+  );
+  return matchingItems.filter((item) => {
+    if (getItemClassScopes(item).length > 0) return true;
+    return !scopedNames.has(String(item.name || "").trim().toLowerCase());
+  });
+}
+
 export function getPredicate(score, predicates = DEFAULT_PREDICATES) {
   const num = Number(score) || 0;
   const sorted = [...predicates].sort((a, b) => Number(b.min) - Number(a.min));
@@ -127,21 +182,21 @@ export function computeRankings({
     if (scopeType === "combined") {
       const umum = calculateRaportSummary(
         "umum",
-        itemsByType.umum || [],
+        getItemsForStudent(itemsByType.umum || [], student),
         student.grades?.umum || {},
         predicates,
         useWeightsByType.umum ?? RAPORT_TYPES.umum.useWeight
       );
       const diniyah = calculateRaportSummary(
         "diniyah",
-        itemsByType.diniyah || [],
+        getItemsForStudent(itemsByType.diniyah || [], student),
         student.grades?.diniyah || {},
         predicates,
         useWeightsByType.diniyah ?? RAPORT_TYPES.diniyah.useWeight
       );
       const tahfidz = calculateRaportSummary(
         "tahfidz",
-        itemsByType.tahfidz || [],
+        getItemsForStudent(itemsByType.tahfidz || [], student),
         student.grades?.tahfidz || {},
         predicates,
         useWeightsByType.tahfidz ?? RAPORT_TYPES.tahfidz.useWeight
@@ -165,7 +220,7 @@ export function computeRankings({
 
     const summary = calculateRaportSummary(
       selectedType,
-      itemsByType[selectedType] || [],
+      getItemsForStudent(itemsByType[selectedType] || [], student),
       student.grades?.[selectedType] || {},
       predicates,
       useWeightsByType[selectedType] ?? RAPORT_TYPES[selectedType]?.useWeight ?? false

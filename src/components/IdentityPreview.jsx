@@ -24,7 +24,10 @@ export default function IdentityPreview({ student, schoolInfo }) {
 
   return (
     <div className="print-only-wrapper flex justify-center">
-      <article id="identity-paper" className="identity-paper bg-white text-slate-900 border border-slate-300 shadow-lg p-8">
+      <article
+        id="identity-paper"
+        className="document-pdf-paper identity-paper bg-white text-slate-900 border border-slate-300 shadow-lg p-8"
+      >
         <header className="flex items-center gap-4 border-b-2 border-slate-900 pb-4">
           <img
             src={schoolInfo.logoUrl || "./logo-kop-default.png"}

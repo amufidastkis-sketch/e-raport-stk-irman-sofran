@@ -6,7 +6,11 @@ import {
   DEFAULT_SCHOOL_INFO,
   RAPORT_TYPES,
 } from "../data/defaultData.js";
-import { isGradeTwelve, normalizeClassNameKey } from "./calculations.js";
+import {
+  getItemsForStudent,
+  isGradeTwelve,
+  normalizeClassNameKey,
+} from "./calculations.js";
 import { normalizeImportBackup } from "./importBackup.js";
 import {
   mergeImportContribution,
@@ -447,6 +451,79 @@ test("keeps homeroom signatures per imported student across 3+ files", () => {
   assert.equal(state.students[0].signatureOverrides.homeroom, "signature-class-b");
   state = removeImportContribution(state, "signature-import-b");
   assert.equal(state.students.length, 0);
+});
+
+test("keeps imported subject lists isolated by class across 3+ files", () => {
+  let state = createCurrentState();
+  state = importBackup(
+    state,
+    {
+      students: [{ id: "student-a", name: "Santri A", className: "XII-A" }],
+      itemsByType: {
+        umum: [
+          { id: "math-a", name: "Matematika A", kkm: 70 },
+          { id: "shared-math", name: "Matematika", kkm: 70 },
+        ],
+      },
+    },
+    "items-class-a"
+  );
+  state = importBackup(
+    state,
+    {
+      students: [{ id: "student-b", name: "Santri B", className: "XII-B" }],
+      itemsByType: {
+        umum: [
+          { id: "math-b", name: "Matematika B", kkm: 70 },
+          { id: "shared-math", name: "Matematika", kkm: 70 },
+        ],
+      },
+    },
+    "items-class-b"
+  );
+  state = importBackup(
+    state,
+    {
+      students: [{ id: "student-c", name: "Santri C", className: "12 A" }],
+      itemsByType: {
+        umum: [
+          { id: "science-a", name: "IPAS A", kkm: 70 },
+          { id: "shared-math", name: "Matematika", kkm: 70 },
+        ],
+      },
+    },
+    "items-class-a-additional"
+  );
+
+  const itemsForClassA = getItemsForStudent(state.itemsByType.umum, {
+    className: "XII-A",
+  });
+  const itemsForClassB = getItemsForStudent(state.itemsByType.umum, {
+    className: "XII-B",
+  });
+
+  assert.deepEqual(
+    itemsForClassA.filter((item) => item.classNames).map((item) => item.name),
+    ["Matematika A", "Matematika", "IPAS A"]
+  );
+  assert.deepEqual(
+    itemsForClassB.filter((item) => item.classNames).map((item) => item.name),
+    ["Matematika B", "Matematika"]
+  );
+
+  state = removeImportContribution(state, "items-class-b");
+  assert.deepEqual(
+    getItemsForStudent(state.itemsByType.umum, { className: "XII-B" })
+      .filter((item) => item.classNames)
+      .map((item) => item.name),
+    []
+  );
+  assert.deepEqual(
+    getItemsForStudent(state.itemsByType.umum, { className: "XII-A" })
+      .filter((item) => item.classNames)
+      .map((item) => item.name),
+    ["Matematika A", "Matematika", "IPAS A"]
+  );
 });
 
 test("merges graduation documents on existing students and undoes shared imports", () => {

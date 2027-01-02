@@ -12,7 +12,7 @@ export default function TranscriptPreview({ student, data, schoolInfo }) {
   return (
     <article
       id="transcript-paper"
-      className="box-border min-h-[297mm] w-[210mm] border-4 border-double border-slate-800 bg-white p-8 text-slate-900 shadow-lg"
+      className="document-pdf-paper box-border min-h-[297mm] w-[210mm] border-4 border-double border-slate-800 bg-white p-8 text-slate-900 shadow-lg"
     >
       <SchoolDocumentHeader schoolInfo={schoolInfo} />
       <div className="mt-8 border-y-2 border-slate-700 py-4 text-center">

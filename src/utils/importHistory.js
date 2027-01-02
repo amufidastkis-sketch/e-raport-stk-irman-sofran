@@ -1,4 +1,7 @@
-import { normalizeClassNameKey } from "./calculations.js";
+import {
+  getItemClassScopes,
+  normalizeClassNameKey,
+} from "./calculations.js";
 
 const SETTINGS_FIELDS = [
   "schoolInfo",
@@ -233,6 +236,17 @@ export function mergeImportContribution(current, incoming, metadata) {
   const nextItemsByType = {};
   const sourceItemsByType = {};
   const mappedItemIds = {};
+  const importedClassNames = [
+    ...new Set(
+      (incoming.students || [])
+        .map(
+          (student) =>
+            String(student.className || "").trim() ||
+            String(metadata.defaultClassName || "").trim()
+        )
+        .filter(Boolean)
+    ),
+  ];
   const mergeStudentField = (studentId, baseStudent, field, incomingValue) => {
     if (incomingValue == null) return;
     if (field.startsWith("grades.") && incomingValue === "") return;
@@ -293,19 +307,44 @@ export function mergeImportContribution(current, incoming, metadata) {
     mappedItemIds[type] = {};
     sourceItemsByType[type] = incoming.provided?.itemsByType?.[type]
       ? (incoming.itemsByType[type] || []).map((item) => {
-          let id = String(item.id);
+          const hasClassScope = [
+            item.className,
+            item.classNames,
+            item.classes,
+            item.kelas,
+          ].some((value) =>
+            Array.isArray(value)
+              ? value.some((className) => String(className || "").trim())
+              : String(value || "").trim()
+          );
+          const scopedItem =
+            !hasClassScope && importedClassNames.length
+              ? { ...item, classNames: importedClassNames }
+              : item;
+          let id = String(scopedItem.id);
           const existing = existingById.get(id);
+          const existingClassScopes = existing
+            ? getItemClassScopes(existing)
+            : [];
+          const incomingClassScopes = getItemClassScopes(scopedItem);
+          const hasSeparateClassScope =
+            existingClassScopes.length > 0 &&
+            incomingClassScopes.length > 0 &&
+            !incomingClassScopes.some((className) =>
+              existingClassScopes.includes(className)
+            );
           if (
             existing &&
-            String(existing.name || "").trim().toLowerCase() !==
-              String(item.name || "").trim().toLowerCase()
+            (String(existing.name || "").trim().toLowerCase() !==
+              String(scopedItem.name || "").trim().toLowerCase() ||
+              hasSeparateClassScope)
           ) {
             id = makeUniqueId(id, `${metadata.id}-${type}`, usedIds);
           } else {
             usedIds.add(id);
           }
-          mappedItemIds[type][String(item.id)] = id;
-          return { ...item, id };
+          mappedItemIds[type][String(scopedItem.id)] = id;
+          return { ...scopedItem, id };
         })
       : [];
     addedItemsByType[type] = sourceItemsByType[type].filter(

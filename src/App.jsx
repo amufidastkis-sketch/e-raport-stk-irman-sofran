@@ -27,6 +27,7 @@ import {
 import {
   calculateRaportSummary,
   computeRankings,
+  getItemsForStudent,
   isGradeTwelve,
   isSemesterTwo,
 } from "./utils/calculations";
@@ -503,6 +504,13 @@ export default function App() {
   }, [filteredStudents, selectedStudentId]);
 
   const currentItems = itemsByType[activeType] || [];
+  const currentReportItems = useMemo(
+    () =>
+      activeStudent
+        ? getItemsForStudent(currentItems, activeStudent)
+        : currentItems,
+    [currentItems, activeStudent]
+  );
   const currentStudentGrades = activeStudent?.grades?.[activeType] || {};
   const usesWeights = Boolean(useWeightsByType[activeType]);
   const isSecondSemester = isSemesterTwo(activeStudent?.semester);
@@ -521,12 +529,12 @@ export default function App() {
   const summary = useMemo(() => {
     return calculateRaportSummary(
       activeType,
-      currentItems,
+      currentReportItems,
       currentStudentGrades,
       predicates,
       usesWeights
     );
-  }, [activeType, currentItems, currentStudentGrades, predicates, usesWeights]);
+  }, [activeType, currentReportItems, currentStudentGrades, predicates, usesWeights]);
 
   // Ranking per kelas & satu sekolah untuk jenis raport aktif
   const schoolRankingList = useMemo(() => {
@@ -1154,6 +1162,7 @@ export default function App() {
             ".report-signature-signer",
             ".pasca-signature-block",
             ".pasca-signature-signer",
+            ".tka-signature-block",
           ],
         },
         html2canvas: {
@@ -1179,6 +1188,7 @@ export default function App() {
           if (!exportRoot) {
             throw new Error("Elemen PDF tidak ditemukan pada salinan ekspor.");
           }
+          exportRoot.classList.add("pdf-export-root");
 
           if (exportRoot.classList.contains("print-documents")) {
             exportRoot.style.setProperty("display", "block", "important");

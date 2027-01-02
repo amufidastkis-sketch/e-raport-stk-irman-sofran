@@ -7,7 +7,7 @@ export default function TkaPreview({ student, report, schoolInfo }) {
     <div className="print-only-wrapper flex justify-center">
       <article
         id="tka-paper"
-        className="box-border min-h-[297mm] w-[210mm] border border-slate-300 bg-white p-8 text-slate-900 shadow-lg"
+        className="document-pdf-paper box-border min-h-[297mm] w-[210mm] border border-slate-300 bg-white p-8 text-slate-900 shadow-lg"
       >
         <SchoolDocumentHeader schoolInfo={schoolInfo} />
         <div className="mt-7 text-center">
@@ -31,7 +31,7 @@ export default function TkaPreview({ student, report, schoolInfo }) {
           ))}
         </dl>
 
-        <table className="mt-7 w-full border-collapse border border-slate-800 text-sm">
+        <table className="mt-7 w-full table-fixed border-collapse border border-slate-800 text-sm">
           <thead>
             <tr className="bg-[#e8e3cf]">
               <th className="w-12 border border-slate-800 px-2 py-2 text-center">No.</th>
@@ -88,16 +88,16 @@ export default function TkaPreview({ student, report, schoolInfo }) {
           <p className="mt-2 whitespace-pre-wrap">{report?.note || "-"}</p>
         </section>
 
-        <div className="mt-10 flex justify-end text-center text-sm">
+        <div className="tka-signature-block mt-8 flex justify-end text-center text-sm">
           <div className="w-72 px-4">
             <p>{report?.cityDate || schoolInfo.cityDate}</p>
             <p className="mt-1 whitespace-pre-line">{schoolInfo.principalTitle}</p>
-            <div className="my-2 flex min-h-[84px] items-center justify-center">
+            <div className="my-2 flex h-[28mm] items-center justify-center">
               {schoolInfo.principalSignature && (
                 <img
                   src={schoolInfo.principalSignature}
                   alt="TTD Kepala Sekolah"
-                  className="signature-image mx-auto h-[100px] w-[220px] max-w-full object-contain"
+                  className="signature-image tka-signature-image mx-auto max-w-full object-contain"
                 />
               )}
             </div>

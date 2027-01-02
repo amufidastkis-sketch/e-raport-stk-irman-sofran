@@ -10,7 +10,7 @@ export default function IjazahPreview({ student, data, schoolInfo }) {
           (version) => version.id === data.curriculumVersion
         )?.label || data.curriculumVersion;
   const paperClass =
-    "box-border min-h-[297mm] w-[210mm] border-4 border-double border-slate-800 bg-white p-8 text-slate-900 shadow-lg";
+    "document-pdf-paper box-border min-h-[297mm] w-[210mm] border-4 border-double border-slate-800 bg-white p-8 text-slate-900 shadow-lg";
 
   return (
     <div className="print-only-wrapper flex flex-col items-center gap-5">

@@ -70,11 +70,91 @@ body {
   print-color-adjust: exact !important;
 }
 
+.pdf-export-root#identity-paper,
+.pdf-export-root#raport-paper,
+.pdf-export-root#pasca-pkl-paper,
+.pdf-export-root#tka-paper,
+.pdf-export-root#ijazah-front-paper,
+.pdf-export-root#ijazah-back-paper,
+.pdf-export-root#transcript-paper,
+.pdf-export-root#uts-paper,
+.pdf-export-root#uas-paper,
+.pdf-export-root#skl-paper,
+.pdf-export-root #identity-paper,
+.pdf-export-root #raport-paper,
+.pdf-export-root #pasca-pkl-paper,
+.pdf-export-root #tka-paper,
+.pdf-export-root #ijazah-front-paper,
+.pdf-export-root #ijazah-back-paper,
+.pdf-export-root #transcript-paper,
+.pdf-export-root #uts-paper,
+.pdf-export-root #uas-paper,
+.pdf-export-root #skl-paper {
+  width: 210mm !important;
+  box-sizing: border-box !important;
+}
+
+.pdf-export-root .document-pdf-paper th,
+.pdf-export-root .document-pdf-paper td {
+  overflow-wrap: anywhere;
+}
+
 .print-documents {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1.25rem;
+}
+
+.document-pdf-paper {
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.document-pdf-paper table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+}
+
+.document-pdf-paper thead {
+  display: table-header-group;
+}
+
+.document-pdf-paper tfoot {
+  display: table-footer-group;
+}
+
+.document-pdf-paper * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.document-pdf-paper th,
+.document-pdf-paper td {
+  overflow-wrap: anywhere;
+}
+
+.document-pdf-paper tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.document-pdf-paper .signature-image {
+  height: 84px;
+  max-height: 84px;
+}
+
+.document-pdf-paper .tka-signature-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.document-pdf-paper .tka-signature-image {
+  height: 25mm;
+  max-height: 25mm;
+  width: 55mm;
 }
 
 .report-signature-block,
@@ -192,6 +272,21 @@ body {
     padding: 7mm !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  #tka-paper,
+  #ijazah-front-paper,
+  #ijazah-back-paper,
+  #transcript-paper,
+  #uts-paper,
+  #uas-paper,
+  #skl-paper {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    padding: 7mm !important;
+    box-sizing: border-box !important;
   }
 
   #print-documents.with-identity #identity-paper {
